@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.2] - 2026-11-29
+
+### Fixed
+
+- The benchmark runs from an unpacked source distribution and records Git metadata as `null` when it is unavailable.
+
+### Changed
+
+- Corrected the security policy's guidance on Linux privileges and the default BMv2 gRPC and Thrift listeners.
+
 ## [1.11.1] - 2026-11-29
 
 ### Fixed
