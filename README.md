@@ -13,7 +13,10 @@ Status: 1.11.2, stable. Public APIs follow the [API stability rules](https://zhh
 
 ## Why use P4Net
 
-- **Start BMv2 with P4Runtime in one command.** P4Net compiles the P4 programs, builds the Linux topology, starts BMv2, connects the built-in P4Runtime client, and installs the pipelines.
+**Run a P4 experiment with one command.** Starting with Mininet alone, you need a switch adapter to map Linux interfaces to BMv2 ports and launch the switches. You also need control-plane code to connect to each switch and install its pipeline.
+
+In P4Net, define the topology in Python and point each switch at its P4 source. Once p4c and BMv2 are installed, `sudo p4net topology.py` compiles the programs, creates the links, starts the switches, and uses the built-in P4Runtime client to install each pipeline before opening the shell.
+
 - **Reuse one topology for debugging and automated tests.** Define hosts, links, and switches in Python. Put initial table entries in `setup(net)` and reuse that function with the same topology in a Python test.
 - **Debug hosts and switches in one shell.** Check connectivity, run host commands, and use P4Runtime to inspect or program tables, read counters, and handle PacketIn and PacketOut. See the [L3 forwarding example](https://zhh2001.github.io/p4net/examples/l3-forwarding/).
 - **Configure several switches concurrently.** Use `AsyncP4RuntimeClient` to send P4Runtime requests from one Python event loop. The [async example](https://zhh2001.github.io/p4net/examples/async-concurrent/) installs forwarding entries on a three-switch mesh.
@@ -23,7 +26,7 @@ Status: 1.11.2, stable. Public APIs follow the [API stability rules](https://zhh
 
 - Linux kernel >= 5.4.
 - Python 3.10+.
-- BMv2 and p4c installed system-wide.
+- `p4c`, BMv2's `simple_switch_grpc`, and the [Linux network tools](https://zhh2001.github.io/p4net/getting-started/installation/#required-external-tools) on `PATH`.
 - Root privileges to run a network, including creating network namespaces and configuring links.
 
 ## Installation
@@ -34,7 +37,7 @@ Follow the [installation guide](https://zhh2001.github.io/p4net/getting-started/
 
 ### Run the CLI example
 
-After installing the CLI, clone the repository and start the two-host example.
+After installing the CLI globally with pipx, clone the repository and start the two-host example.
 
 ```sh
 git clone https://github.com/zhh2001/p4net.git
@@ -82,11 +85,11 @@ The script prints `{('h1', 'h2'): True, ('h2', 'h1'): True}` and stops the netwo
 
 - [`examples/quick_start/`](https://github.com/zhh2001/p4net/tree/main/examples/quick_start) — minimal two-host network with a hardcoded port-swap pipeline.
 - [`examples/l3_forwarding/`](https://github.com/zhh2001/p4net/tree/main/examples/l3_forwarding) — runtime-programmed IPv4 LPM with static ARP.
-- [`examples/cpu_punt/`](https://github.com/zhh2001/p4net/tree/main/examples/cpu_punt) — every dataplane packet punted to the controller; demonstrates `<switch> packet send` / `<switch> packet listen`.
+- [`examples/cpu_punt/`](https://github.com/zhh2001/p4net/tree/main/examples/cpu_punt) sends host packets to the controller and shows how to listen for PacketIn and send PacketOut from the CLI.
 - [`examples/dual_stack/`](https://github.com/zhh2001/p4net/tree/main/examples/dual_stack) — two hosts carrying both IPv4 and IPv6.
 - [`examples/asymmetric_link/`](https://github.com/zhh2001/p4net/tree/main/examples/asymmetric_link) — per-direction `delay` shaping.
 - [`examples/ipv6_lpm/`](https://github.com/zhh2001/p4net/tree/main/examples/ipv6_lpm) — runtime-programmed IPv6 LPM forwarding.
-- [`examples/int/`](https://github.com/zhh2001/p4net/tree/main/examples/int) — single-switch in-band network telemetry: the pipeline inserts a 14-byte INT shim into every forwarded packet; a raw-socket listener decodes it on the receiver.
+- [`examples/int/`](https://github.com/zhh2001/p4net/tree/main/examples/int) adds a 14-byte in-band network telemetry (INT) header to forwarded IPv4 packets and decodes it at the receiving host.
 - [`examples/int_multi_hop/`](https://github.com/zhh2001/p4net/tree/main/examples/int_multi_hop) — two switches each add a telemetry header to forwarded IPv4 packets, and the listener decodes both.
 - [`examples/async_concurrent/`](https://github.com/zhh2001/p4net/tree/main/examples/async_concurrent) — three-switch mesh with IPv4 forwarding entries installed concurrently using `AsyncP4RuntimeClient`.
 
