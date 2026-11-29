@@ -291,10 +291,14 @@ def environment(args: argparse.Namespace) -> dict[str, Any]:
     source_path = (
         source.relative_to(PROJECT).as_posix() if source.is_relative_to(PROJECT) else source.name
     )
+    revision = working_tree = None
+    if (PROJECT / ".git").exists():
+        revision = command_output(["git", "rev-parse", "HEAD"])
+        working_tree = command_output(["git", "status", "--short"])
     return {
         "recorded_at": datetime.now().astimezone().isoformat(),
-        "revision": command_output(["git", "rev-parse", "HEAD"]),
-        "working_tree": command_output(["git", "status", "--short"]),
+        "revision": revision,
+        "working_tree": working_tree,
         "python": sys.version,
         "executable": Path(sys.executable).name,
         "platform": platform.platform(),

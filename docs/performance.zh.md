@@ -36,9 +36,9 @@ description: 测量拓扑启停耗时、空闲 CPU 和内存占用，保留运�
 
 ## 本地运行
 
-在 Linux 环境的项目源码目录中运行。先将 p4net 安装到虚拟环境，并确认 `PATH` 中有 `p4c`、`simple_switch_grpc`、`ip` 和 `ping`。创建命名空间和读取进程内存需要 root。
+在 Linux 上，可以从 Git 工作区或解压后的源码包运行脚本。先将 p4net 安装到虚拟环境，并确认 `PATH` 中有 `p4c`、`simple_switch_grpc`、`ip` 和 `ping`。创建命名空间和读取进程内存需要 root。
 
-先在仓库根目录检查脚本和本机依赖：
+先在源码目录检查脚本和本机依赖：
 
 ```bash
 sudo env "PATH=$PATH" .venv/bin/python tools/benchmark.py \
@@ -62,7 +62,9 @@ sudo env "PATH=$PATH" .venv/bin/python tools/benchmark.py \
 
 `environment.json` 记录系统时间、Git 版本与工作区状态、脚本和 P4 源文件的哈希值、Python 及依赖版本、p4c/BMv2 版本、Linux 和发行版信息、CPU 信息与亲和性、内存信息、负载及测量参数。保存结果时一并保留这个文件。
 
-报告只记录 Python 解释器的文件名。仓库内的 P4 源文件用相对路径表示，仓库外的源文件只保留文件名。`settings.output` 记为 `.`，指报告所在的目录。
+从解压后的源码包运行时，`revision` 和 `working_tree` 记录为 `null`。
+
+报告只记录 Python 解释器的文件名。项目目录内的 P4 源文件用相对路径表示，目录外的源文件只保留文件名。`settings.output` 记为 `.`，指报告所在的目录。
 
 WSL2 数据只代表对应的 WSL2 环境。估算另一台机器的启停耗时或内存需求时，应在目标机器上测量。
 

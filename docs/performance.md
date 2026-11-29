@@ -35,9 +35,9 @@ The resource figures cover the Python worker and BMv2 processes during that idle
 
 ## Run locally
 
-Use a Linux source checkout with p4net installed in a virtual environment, plus `p4c`, `simple_switch_grpc`, `ip` and `ping` on `PATH`. Root is required for namespaces and process memory inspection.
+On Linux, run the script from a Git checkout or an unpacked source distribution. Install p4net in a virtual environment and make sure `p4c`, `simple_switch_grpc`, `ip` and `ping` are on `PATH`. Root is required for namespaces and process memory inspection.
 
-From the repository root, first check the script and native dependencies:
+From the source directory, first check the script and native dependencies:
 
 ```bash
 sudo env "PATH=$PATH" .venv/bin/python tools/benchmark.py \
@@ -61,7 +61,9 @@ The output directory must be new. Trial logs and results remain there if a later
 
 `environment.json` records the system timestamp, Git revision and working-tree status, script and P4 source hashes, Python and dependency versions, p4c/BMv2 versions, Linux/OS details, CPU information and affinity, memory information, load average and measurement settings. Keep this file with the results.
 
-The report records the interpreter filename. It uses a checkout-relative P4 source path or the filename for sources outside the checkout. `settings.output` is `.` relative to the report.
+When run from an unpacked source distribution, `revision` and `working_tree` are `null`.
+
+The report records the interpreter filename. P4 source paths are relative to the project directory. For sources outside it, the report keeps only the filename. `settings.output` is `.` relative to the report.
 
 WSL2 results describe that WSL2 setup. Use measurements from the intended host when estimating another machine's startup time or memory needs.
 

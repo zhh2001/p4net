@@ -100,11 +100,17 @@ def test_environment_records_portable_paths(
     output = tmp_path / "results"
     args = benchmark.parse_args(["--output", str(output), "--p4-source", str(source)])
     monkeypatch.setattr(benchmark, "PROJECT", checkout)
-    monkeypatch.setattr(benchmark, "command_output", lambda argv: "")
     monkeypatch.setattr(sys, "executable", str(tmp_path / "venv/bin/python3.12"))
 
+    def tool_version(argv: list[str]) -> str:
+        assert argv[0] != "git"
+        return ""
+
+    monkeypatch.setattr(benchmark, "command_output", tool_version)
     record = benchmark.environment(args)
 
+    assert record["revision"] is None
+    assert record["working_tree"] is None
     assert record["executable"] == "python3.12"
     assert record["p4_source"] == expected_source
     assert record["settings"] == vars(args) | {"output": ".", "p4_source": expected_source}
