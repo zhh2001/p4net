@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-11-29
+
+### Fixed
+
+- Disable transmit checksum offload on both ends of veth links attached to BMv2 so TCP and UDP frames reach the switch with complete checksums. This fixes iPerf3 connection timeouts in the quick-start topology.
+- Render class and method names correctly in the generated API reference.
+
+### Changed
+
+- The P4 toolchain CI job now verifies bidirectional TCP forwarding through two BMv2 switches.
+- Clarified how to check the installed version, when examples generate PacketIn messages, how the multi-hop INT example estimates latency, and what the performance baseline measures.
+
 ## [1.11.0] - 2026-11-23
 
 ### Added
