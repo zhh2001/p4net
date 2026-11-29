@@ -16,9 +16,11 @@ from __future__ import annotations
 
 import asyncio
 import os
+import select
 import signal
 import socket
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -113,6 +115,43 @@ def _add_static_arp(host: RunningHost, target_ip: str, target_mac: str) -> None:
             "permanent",
         ]
     )
+
+
+def _assert_tcp_delivery(sender: RunningHost, receiver: RunningHost, target_ip: str) -> None:
+    server_code = """
+import socket
+import sys
+
+with socket.create_server((sys.argv[1], 0)) as server:
+    server.settimeout(10)
+    print(server.getsockname()[1], flush=True)
+    connection, _ = server.accept()
+    with connection:
+        connection.sendall(b'tcp through BMv2')
+"""
+    client_code = """
+import socket
+import sys
+
+with socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=3) as connection:
+    with connection.makefile('rb') as stream:
+        sys.stdout.buffer.write(stream.read())
+"""
+    with receiver.popen(
+        [sys.executable, "-c", server_code, target_ip], stdout=subprocess.PIPE
+    ) as server:
+        assert server.stdout is not None
+        assert select.select([server.stdout], [], [], 5)[0], "TCP listener did not start"
+        port = str(int(server.stdout.readline()))
+        result = sender.exec(
+            [sys.executable, "-c", client_code, target_ip, port],
+            capture_output=True,
+            check=False,
+            timeout=5,
+        )
+        assert result.returncode == 0, result.stderr.decode()
+        assert result.stdout == b"tcp through BMv2"
+        assert server.wait(timeout=5) == 0
 
 
 # ---------------------------------------------------------------------------
@@ -906,6 +945,8 @@ def test_multi_switch_chain_with_two_port_swap(tmp_path: Path) -> None:
         _add_static_arp(net.host(h2), "10.0.0.1", "00:00:00:00:00:01")
         # Two sequential pings to give counters/flows time to settle.
         assert net.ping(h1, h2, count=3, timeout=3.0) is True
+        _assert_tcp_delivery(net.host(h1), net.host(h2), "10.0.0.2")
+        _assert_tcp_delivery(net.host(h2), net.host(h1), "10.0.0.1")
         # boot_timestamp_us: both switches expose plausible wall-clock μs,
         # and they differ (two distinct processes started sequentially).
         import time

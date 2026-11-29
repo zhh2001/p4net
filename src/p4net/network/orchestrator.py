@@ -57,7 +57,7 @@ from p4net.runtime import (
     disable_ipv6,
     enable_ipv6,
 )
-from p4net.topo import Host, Link, Topology
+from p4net.topo import Host, Link, P4Switch, Topology
 from p4net.topo._addresses import _effective_host_addresses
 from p4net.topo.exceptions import TopologyError
 
@@ -865,7 +865,10 @@ class Network:
             namespace_a=self._namespaces[node_a.name] if isinstance(node_a, Host) else None,
             namespace_b=self._namespaces[node_b.name] if isinstance(node_b, Host) else None,
         )
-        veth.create()
+        # BMv2 forwards frame bytes without the kernel's checksum offload metadata.
+        veth.create(
+            disable_tx_checksum_offload=isinstance(node_a, P4Switch) or isinstance(node_b, P4Switch)
+        )
         self._veth_pairs.append(veth)
 
         # Configure addresses + MAC + MTU + state.

@@ -126,7 +126,7 @@ See the [control-plane API](api/control.md).
 2. Compile each switch's P4 source.
 3. Register the network for process-exit cleanup. On the main thread, also install handlers for SIGINT, SIGTERM, and SIGHUP with its default disposition.
 4. Create a namespace for each host and bring up its loopback interface.
-5. Create veth pairs, move host ends into their namespaces, configure IPv6 settings, addresses, MAC, MTU, and link state, then apply directional impairments.
+5. Create veth pairs. For links attached to BMv2, disable transmit checksum offload on both ends so that frames enter the switch with complete checksums. Move host ends into their namespaces, configure IPv6 settings, addresses, MAC, MTU, and link state, then apply directional impairments.
 6. Add configured IPv4 and IPv6 default routes.
 7. Start each BMv2 switch and wait for that process to own its gRPC and Thrift listeners before starting the next switch.
 8. Connect one synchronous P4Runtime client per switch and install its pipeline.

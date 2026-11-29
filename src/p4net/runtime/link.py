@@ -20,7 +20,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Literal
 
-from pyroute2 import IPRoute, NetNS
+from pyroute2 import Ethtool, IPRoute, NetlinkError, NetNS
 
 from p4net._ifname import _validate_ifname
 from p4net.runtime.exceptions import LinkError
@@ -121,12 +121,15 @@ class VethPair:
             raise LinkError(f"interface {ifname!r} not found in this namespace")
         return int(results[0])
 
-    def create(self) -> None:
+    def create(self, *, disable_tx_checksum_offload: bool = False) -> None:
         """Create the veth pair in its configured endpoint namespaces.
+
+        Set ``disable_tx_checksum_offload`` to make the kernel complete
+        transmit checksums on both sides before userspace reads the frames.
 
         Raises:
             LinkError: if either interface already exists or the pair has
-                already been created.
+                already been created, or if checksum configuration fails.
         """
         if self._created:
             raise LinkError("veth pair already created")
@@ -134,8 +137,10 @@ class VethPair:
             for side in _SIDES:
                 if self._targets[side] is None and ipr.link_lookup(ifname=self._names[side]):
                     raise LinkError(f"interface {self._names[side]!r} already exists")
-            if all(ns is None for ns in self._targets.values()) and all(
-                name.isascii() for name in self._names.values()
+            if (
+                not disable_tx_checksum_offload
+                and all(ns is None for ns in self._targets.values())
+                and all(name.isascii() for name in self._names.values())
             ):
                 ipr.link(
                     "add",
@@ -144,11 +149,11 @@ class VethPair:
                     peer=self._names["b"],
                 )
             else:
-                self._create_temporary_pair(ipr)
+                self._create_temporary_pair(ipr, disable_tx_checksum_offload)
         self._created = True
         logger.debug("created veth pair %r <-> %r", self._names["a"], self._names["b"])
 
-    def _create_temporary_pair(self, ipr: Any) -> None:
+    def _create_temporary_pair(self, ipr: Any, disable_tx_checksum_offload: bool) -> None:
         udevadm = None
         if (
             any(not name.isascii() for name in self._names.values())
@@ -165,6 +170,8 @@ class VethPair:
         try:
             indexes["a"] = self._index(ipr, temporary_a)
             indexes["b"] = self._index(ipr, temporary_b)
+            if disable_tx_checksum_offload:
+                self._disable_tx_checksum_offload(temporary_a, temporary_b)
             if self._targets["a"] is not None:
                 cleanup_side = "b"
             if udevadm is not None:
@@ -208,6 +215,22 @@ class VethPair:
             except Exception:
                 logger.exception("failed to remove temporary veth pair %r", temporary_a)
             raise
+
+    def _disable_tx_checksum_offload(self, name_a: str, name_b: str) -> None:
+        # Both interfaces are still in the calling namespace.
+        try:
+            with Ethtool() as ethtool:
+                for name in (name_a, name_b):
+                    features = ethtool.get_features(name)
+                    for feature_name, feature in features.features.items():
+                        if feature_name.startswith("tx-checksum-"):
+                            feature.enable = False
+                    ethtool.set_features(name, features)
+        except (OSError, NetlinkError) as exc:
+            raise LinkError(
+                f"failed to disable TX checksum offload "
+                f"on {self.name_a!r} <-> {self.name_b!r}: {exc}"
+            ) from exc
 
     def destroy(self) -> None:
         """Delete the pair if it still exists and keep the creation targets."""

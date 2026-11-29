@@ -315,6 +315,21 @@ def test_create_twice_raises(patch_netlink: MagicMock) -> None:
         v.create()
 
 
+def test_create_checksum_configuration_failure_removes_pair(
+    patch_netlink: MagicMock, mocker: MockerFixture
+) -> None:
+    patch_netlink.link_lookup.side_effect = [[], [], [41], [42]]
+    ethtool = mocker.patch("p4net.runtime.link.Ethtool").return_value.__enter__.return_value
+    ethtool.set_features.side_effect = [None, OSError("cannot configure peer")]
+    pair = VethPair("va", "vb")
+
+    with pytest.raises(LinkError, match=r"failed to disable TX checksum offload.*cannot configure"):
+        pair.create(disable_tx_checksum_offload=True)
+
+    patch_netlink.link.assert_called_with("del", index=41)
+    assert not pair._created
+
+
 def test_destroy_before_create_raises() -> None:
     v = VethPair("va", "vb")
     with pytest.raises(LinkError):
