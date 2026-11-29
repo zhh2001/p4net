@@ -60,6 +60,7 @@ def network() -> MagicMock:
     n.hosts = {}
     n.switches = {"s1": _make_switch()}
     n.is_running = True
+    n.external_controller = False
     n.log_dir = Path("/tmp/p4net")
     n.host = lambda name: n.hosts[name]
     n.switch = lambda name: n.switches[name]
@@ -81,6 +82,17 @@ def test_switch_log_no_args(network: MagicMock) -> None:
     d = CommandDispatcher(network)
     with pytest.raises(CLIUsageError, match="takes no arguments"):
         d.dispatch("s1 log extra")
+
+
+@pytest.mark.parametrize("command", ["table list", "counter c", "mcast list", "packet listen"])
+def test_external_controller_switch_commands_require_managed_client(
+    network: MagicMock, command: str
+) -> None:
+    network.external_controller = True
+    dispatcher = CommandDispatcher(network)
+    assert dispatcher.dispatch("s1 log") == "/tmp/s1.log"
+    with pytest.raises(CLIUsageError, match="Use the external controller"):
+        dispatcher.dispatch(f"s1 {command}")
 
 
 # ---------------------------------------------------------------------------
@@ -235,6 +247,7 @@ def test_table_dump_uses_per_switch_action_param_widths() -> None:
     n.hosts = {}
     n.switches = {"sa": sw_a, "sb": sw_b}
     n.is_running = True
+    n.external_controller = False
     n.log_dir = Path("/tmp/p4net")
     n.host = lambda name: n.hosts[name]
     n.switch = lambda name: n.switches[name]

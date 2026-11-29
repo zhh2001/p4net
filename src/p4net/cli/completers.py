@@ -25,15 +25,16 @@ def build_network_completer(dispatcher: CommandDispatcher) -> NestedCompleter:
     for name in dispatcher.host_names:
         nested[name] = dict.fromkeys(host_subs, None)
     # Switch commands.
+    switch_subs = sorted(dispatcher.switch_command_names)
     for name in dispatcher.switch_names:
-        nested[name] = dict.fromkeys(_switch_subcommands_for(dispatcher), None)
+        nested[name] = dict.fromkeys(switch_subs, None)
     nested["help"] = _help_completer(dispatcher)
     return NestedCompleter.from_nested_dict(nested)
 
 
 def _help_completer(dispatcher: CommandDispatcher) -> NestedCompleter:
     topics: _TopicTree = {}
-    for topic in dispatcher._help_topics:
+    for topic in dispatcher._available_help_topics():
         branch = topics
         for word in topic.split():
             branch = branch.setdefault(word, {})
@@ -42,17 +43,6 @@ def _help_completer(dispatcher: CommandDispatcher) -> NestedCompleter:
         if prefix is not None and prefix in topics:
             topics.setdefault(name, topics[prefix])
     return NestedCompleter.from_nested_dict(topics)
-
-
-def _switch_subcommands_for(dispatcher: CommandDispatcher) -> list[str]:
-    """Read the dispatcher's switch handler keys at completer-build time.
-
-    This helper keeps the completer in sync without requiring two import paths.
-    """
-    # `_switch_handlers` is private but stable; the alternative is duplicating
-    # the verb list, which would drift.
-    handlers = getattr(dispatcher, "_switch_handlers", {})
-    return sorted(handlers.keys())
 
 
 def _host_subcommands_for(dispatcher: CommandDispatcher) -> list[str]:

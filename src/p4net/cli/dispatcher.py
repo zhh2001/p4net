@@ -236,6 +236,13 @@ class CommandDispatcher:
         return list(self._network.switches.keys())
 
     @property
+    def switch_command_names(self) -> list[str]:
+        """Switch commands available in the current control-plane mode."""
+        if self._network.external_controller:
+            return ["log"]
+        return list(self._switch_handlers)
+
+    @property
     def color(self) -> bool:
         """``True`` if ANSI colour escapes should be emitted in output."""
         return self._color
@@ -247,12 +254,13 @@ class CommandDispatcher:
     def _cmd_help(self, tokens: list[str]) -> str:
         if not tokens:
             return self._help_overview()
+        topics = self._available_help_topics()
         topic = " ".join(tokens)
-        info = self._help_topics.get(topic)
+        info = topics.get(topic)
         node = tokens[0]
         prefix = self._node_help_prefix(node) if info is None else None
         if prefix is not None:
-            info = self._help_topics.get(" ".join([prefix, *tokens[1:]]))
+            info = topics.get(" ".join([prefix, *tokens[1:]]))
         if info is None:
             raise CLIUsageError(f"no help for {topic!r}")
         desc, usage = info
@@ -268,13 +276,22 @@ class CommandDispatcher:
         )
         return f"{bold(usage, color=self._color)}\n{description}"
 
+    def _available_help_topics(self) -> dict[str, tuple[str, str]]:
+        if not self._network.external_controller:
+            return self._help_topics
+        return {
+            topic: info
+            for topic, info in self._help_topics.items()
+            if not topic.startswith("<switch> ") or topic == "<switch> log"
+        }
+
     def _help_overview(self) -> str:
         groups: dict[str, tuple[str, list[str]]] = {
             "": ("General commands", []),
             "<host>": ("Host commands", []),
             "<switch>": ("Switch commands", []),
         }
-        for topic, (desc, _) in self._help_topics.items():
+        for topic, (desc, _) in self._available_help_topics().items():
             _, rows = groups.get(topic.partition(" ")[0], groups[""])
             label = f"  {topic:<{_HELP_TOPIC_WIDTH}}  "
             rows.append(
@@ -349,21 +366,31 @@ class CommandDispatcher:
         switches = self._network.switches
         if not switches:
             return "(no switches)"
-        rows: list[tuple[str, str, str, str]] = []
+        external = self._network.external_controller
+        header = ["name", "grpc_addr"]
+        if external:
+            header.append("device_id")
+        header.extend(["pid", "log_file"])
+        rows = [header]
         for name, sw in switches.items():
             bmv2 = sw.bmv2
+            row = [name, bmv2.grpc_address]
+            if external:
+                row.append(str(bmv2.device_id))
             pid = str(bmv2.pid) if bmv2.pid is not None else "-"
-            rows.append((name, bmv2.grpc_address, pid, str(bmv2.log_file)))
-        name_w = max(4, max(len(r[0]) for r in rows))
-        addr_w = max(10, max(len(r[1]) for r in rows))
-        pid_w = max(3, max(len(r[2]) for r in rows))
-        header = bold(
-            f"{'name'.ljust(name_w)}  {'grpc_addr'.ljust(addr_w)}  {'pid'.ljust(pid_w)}  log_file",
-            color=self._color,
-        )
-        lines = [header]
-        for name, addr, pid, log in rows:
-            lines.append(f"{name.ljust(name_w)}  {addr.ljust(addr_w)}  {pid.ljust(pid_w)}  {log}")
+            rows.append([*row, pid, str(bmv2.log_file)])
+        widths = [max(map(len, column)) for column in zip(*rows, strict=True)][:-1]
+        widths[1] = max(10, widths[1])
+        lines = [
+            "  ".join(
+                [
+                    *(value.ljust(width) for value, width in zip(row[:-1], widths, strict=True)),
+                    row[-1],
+                ]
+            )
+            for row in rows
+        ]
+        lines[0] = bold(lines[0], color=self._color)
         return "\n".join(lines)
 
     def _cmd_pingall(self, tokens: list[str], *, ipv6: bool = False) -> str:
@@ -594,6 +621,11 @@ class CommandDispatcher:
             raise CLIUsageError(
                 f"switch {switch_name!r}: unknown verb {verb!r} "
                 f"(known: {sorted(self._switch_handlers)})"
+            )
+        if verb not in self.switch_command_names:
+            raise CLIUsageError(
+                f"switch {switch_name!r}: {verb} requires a managed P4Runtime client. "
+                "Use the external controller."
             )
         return handler(switch_name, tokens[1:])
 

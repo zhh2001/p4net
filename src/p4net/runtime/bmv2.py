@@ -2,12 +2,13 @@
 
 `BMv2Switch.start()` launches BMv2 in the caller's network namespace,
 where the interfaces named in `port_to_iface` must already exist. BMv2
-loads `bmv2_json` at startup. The JSON path and BMv2 options appear
-before `--`. The gRPC and CPU-port options follow the separator.
+loads `bmv2_json` at startup when given a path and starts with `--no-p4`
+when it is None. This argument and the BMv2 options appear before `--`.
+The gRPC and CPU-port options follow the separator.
 
 `Network` creates the links before starting the switches. It waits for
-each BMv2 process to own its gRPC and Thrift listeners before connecting
-the P4Runtime clients and installing the pipelines.
+each BMv2 process to own its gRPC and Thrift listeners. In managed mode,
+it then connects the P4Runtime clients and installs the pipelines.
 """
 
 from __future__ import annotations
@@ -77,7 +78,7 @@ class BMv2Switch:
         device_id: int,
         grpc_port: int,
         thrift_port: int,
-        bmv2_json: Path,
+        bmv2_json: Path | None,
         port_to_iface: Mapping[int, str],
         log_dir: Path,
         pcap_dir: Path | None = None,
@@ -98,7 +99,7 @@ class BMv2Switch:
         self._device_id = device_id
         self._grpc_port = grpc_port
         self._thrift_port = thrift_port
-        self._bmv2_json = Path(bmv2_json)
+        self._bmv2_json = Path(bmv2_json) if bmv2_json is not None else None
         self._port_to_iface: dict[int, str] = dict(port_to_iface)
         self._log_dir = Path(log_dir)
         self._pcap_dir = Path(pcap_dir) if pcap_dir is not None else None
@@ -184,10 +185,9 @@ class BMv2Switch:
         ]
         if self._pcap_dir is not None:
             argv += ["--pcap", str(self._pcap_dir)]
-        # The JSON config path is a positional argument of the BMv2 core
-        # parser, so it must precede the `--` separator. Anything after `--`
-        # is consumed by the simple_switch_grpc target parser.
-        argv.append(str(self._bmv2_json))
+        # The BMv2 core parser handles the JSON path and --no-p4 before the
+        # separator. The simple_switch_grpc target parser handles what follows.
+        argv.append("--no-p4" if self._bmv2_json is None else str(self._bmv2_json))
         argv.append("--")
         argv += ["--grpc-server-addr", f"{self._grpc_bind_addr}:{self._grpc_port}"]
         if self._cpu_port is not None:

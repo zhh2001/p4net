@@ -35,7 +35,7 @@ pingall
 
 ## 为什么选择 P4Net
 
-- **一条命令接通 BMv2 和 P4Runtime。** P4Net 用 `p4c` 编译 P4 程序，启动 BMv2 并等待交换机就绪，再由内置的 P4Runtime 客户端连接交换机并下发流水线。
+- **一条命令接通 BMv2 和 P4Runtime。** P4Net 用 `p4c` 编译 P4 程序，启动 BMv2 并等待交换机就绪，再由内置的 P4Runtime 客户端连接交换机并下发流水线。也可以接入[自己的 P4Runtime 控制器](cli.md#使用外部控制器)，由它下发流水线并管理交换机。
 - **调试和测试共用一份拓扑。** CLI 在进入交互模式前调用可选的 `setup(net)` 函数。Python 测试可以复用同一份拓扑和初始化函数，用 `Network` 上下文管理器负责启停和清理。
 - **在一个命令行里调试主机和交换机。** 执行主机命令、检查连通性后，可以直接通过 P4Runtime 下发表项、读计数器、接收 PacketIn 或发送 PacketOut。详见 [CLI 参考](cli.md)。
 - **并发配置多台交换机。** 异步 P4Runtime 示例用一个 Python 事件循环向三台 BMv2 交换机下发九条转发表项。详见[异步并发示例](examples/async-concurrent.md)。

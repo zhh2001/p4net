@@ -4,7 +4,7 @@ description: Package responsibilities, network startup and cleanup, and the path
 
 # Architecture
 
-p4net describes a topology in Python, compiles its P4 programs with `p4c`, and runs hosts and BMv2 switches on a Linux system. Six packages separate topology data, compilation, system resources, control-plane operations, orchestration, and the CLI.
+P4Net describes topologies in Python and runs hosts and BMv2 switches on Linux. Six packages handle topology data, P4 compilation, system resources, control-plane operations, orchestration, and the CLI.
 
 ## Layered architecture
 
@@ -120,9 +120,9 @@ See the [control-plane API](api/control.md).
 
 ### `p4net.network`
 
-`Network(topology)` owns the resources needed to run a description. The synchronous `start()` performs these steps:
+`Network(topology)` manages the resources for a topology. By default, `start()` takes the following steps.
 
-1. Validate the topology unless `unsafe=True`, then allocate log and optional pcap directories.
+1. Validate the topology unless `unsafe=True`, check that each switch has a `p4_src`, and prepare log and optional capture directories.
 2. Compile each switch's P4 source.
 3. Register the network for process-exit cleanup. On the main thread, also install handlers for SIGINT, SIGTERM, and SIGHUP with its default disposition.
 4. Create a namespace for each host and bring up its loopback interface.
@@ -133,9 +133,11 @@ See the [control-plane API](api/control.md).
 9. Wait for configured IPv6 addresses to finish duplicate address detection, with a five-second budget shared by all hosts. A duplicate address or an expired wait fails startup.
 10. Create the `RunningHost` and `RunningSwitch` handles exposed by `host()`, `switch()`, `hosts`, and `switches`.
 
+With `external_controller=True`, `p4_src` is optional, `start()` skips steps 2 and 8, and BMv2 starts without a pipeline. The external controller handles arbitration and pipeline installation. See [Using an external controller](cli.md#using-an-external-controller).
+
 A failed startup reports the original error and attempts to release the resources already created. Rollback failures are logged, and `stop()` or `astop()` can retry pending cleanup. `await net.astart()` registers cleanup on the calling thread before submitting the startup work to a worker thread. Use the main thread's event loop for automatic signal handling. Cancellation and concurrent shutdown both wait for the startup worker and cleanup.
 
-`RunningHost` exposes namespace commands and connectivity checks. `RunningSwitch` exposes the BMv2 process, compilation result, synchronous client, and a lazily created, cached async client. The async client must be connected before use.
+`RunningHost` exposes namespace commands and connectivity checks. `RunningSwitch` exposes the BMv2 process in either mode. In the default mode, it also exposes the compilation result, connected synchronous client, and a lazily created async client. Connect the async client before use.
 
 `await net.astop()` waits for cleanup, including disconnecting cached async clients on their owning event loops. Keep those loops running until shutdown finishes. Inside an event loop, `stop()` starts background cleanup and returns. Outside an event loop, it waits for cleanup. See the [async lifecycle guide](async-client.md#shutting-down-a-network).
 

@@ -4,7 +4,7 @@ description: p4net 命令行参考，介绍拓扑启动、连通性测试、主�
 
 # CLI 参考
 
-`p4net` 命令启动拓扑后会进入交互式命令行，可在其中执行主机命令、测试连通性、配置交换机表项、读取计数器和管理组播组。[安装 p4net](getting-started/installation.md) 后即可使用该命令。
+`p4net` 命令启动拓扑后会进入交互终端，可执行主机命令和测试连通性。默认模式下还可以配置交换机表项、读取计数器和管理组播组。[安装 p4net](getting-started/installation.md)后即可使用该命令。
 
 ## 启动命令行
 
@@ -31,8 +31,9 @@ Stopping topology...
 启动命令接受以下参数。
 
 ```text
-usage: p4net [-h] [--no-shell] [--unsafe] [--log-dir LOG_DIR]
-             [--pcap-dir PCAP_DIR] [--extra-compile-arg ARG] [-v]
+usage: p4net [-h] [--no-shell] [--external-controller] [--unsafe]
+             [--log-dir LOG_DIR] [--pcap-dir PCAP_DIR]
+             [--extra-compile-arg ARG] [-v]
              topology_file
 ```
 
@@ -40,13 +41,33 @@ usage: p4net [-h] [--no-shell] [--unsafe] [--log-dir LOG_DIR]
 | --- | --- |
 | `-h`、`--help` | 显示启动参数说明并退出。 |
 | `--no-shell` | 启动网络、运行 `setup(net)`（如有），等待 `SIGINT` 或 `SIGTERM` 后关闭网络。 |
+| `--external-controller` | 启动 BMv2，由外部控制器通过 P4Runtime 下发流水线并管理交换机。 |
 | `--unsafe` | 启动前跳过 `Topology.validate()`。 |
 | `--log-dir DIR` | 将 BMv2 日志写入 `DIR`，默认新建临时目录。 |
 | `--pcap-dir DIR` | 将 BMv2 按端口抓取的数据包保存到 `DIR`，不指定时不抓包。 |
-| `--extra-compile-arg ARG` | 向 `p4c` 传递额外参数，可重复指定。值以 `-` 开头时使用 `--extra-compile-arg=-DDEBUG` 这样的形式。 |
+| `--extra-compile-arg ARG` | 使用内置客户端时向 `p4c` 传递额外参数，可重复指定。值以 `-` 开头时使用 `--extra-compile-arg=-DDEBUG` 这样的形式。 |
 | `-v`、`--verbose` | 将日志级别设为 INFO，`-vv` 设为 DEBUG，默认级别为 WARNING。 |
 
 指定 `--pcap-dir` 后，可在 `Topology.add_switch()` 中设置 `pcap_enabled=False`，关闭某台交换机的抓包。
+
+### 使用外部控制器
+
+要用自己的 P4Runtime 控制器管理交换机，启动时加上 `--external-controller`。在 Python 中可用 `Network(topology, external_controller=True)` 启用同一模式。
+
+```bash
+sudo p4net --external-controller topology.py
+```
+
+此模式可以省略交换机的 `p4_src`。例如，声明 `topology.add_switch("s1", device_id=1, grpc_port=9559)` 后，`s1` 的连接地址为 `127.0.0.1:9559`，设备 ID 为 `1`。控制器需与 `p4net` 处于同一个网络命名空间，通常在同一台机器的另一个终端启动即可。在交互终端输入 `switches` 可查看各交换机的 gRPC 地址和设备 ID。在 Python 中，可读取 `net.switch("s1").bmv2` 的 `grpc_address` 和 `device_id` 属性。
+
+BMv2 启动时没有转发流水线。控制器连接后，先通过 P4Runtime 仲裁成为主控，再用 BMv2 JSON 和 P4Info 下发流水线。下面的命令会从[快速开始中的 P4 程序](getting-started/quickstart.md#创建两个文件)生成这两个文件。
+
+```bash
+p4c --target bmv2 --arch v1model --p4runtime-files port_swap.p4info.txtpb \
+  -o . port_swap.p4
+```
+
+如果拓扑定义了 `setup(net)`，CLI 仍会调用它。主机配置可以保留在这里，原先通过 `net.switch(...).client` 或 `.async_client` 执行的交换机配置需要移到控制器。交互终端仍可执行主机命令、测试连通性和查看交换机日志。加上 `--no-shell` 可以跳过交互终端。
 
 ### 虚拟环境与 `sudo`
 
@@ -91,7 +112,7 @@ h2    10.0.0.2/24  fd00::2/64   h2-eth0
 
 ### `switches`
 
-列出每台交换机的 gRPC 地址、BMv2 进程 PID 和日志文件路径。
+列出每台交换机的 gRPC 地址、BMv2 进程 PID 和日志文件路径。使用外部控制器时，还会显示设备 ID。
 
 ### `pingall [count] [timeout]`
 

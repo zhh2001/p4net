@@ -19,7 +19,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from p4net.network import Network
+from p4net.network import Network, NetworkError
 from p4net.topo import Topology
 
 
@@ -39,6 +39,11 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Skip the interactive shell; bring up the network, run setup, "
         "block until SIGINT, then tear down.",
+    )
+    p.add_argument(
+        "--external-controller",
+        action="store_true",
+        help="Start BMv2 without a pipeline and leave P4Runtime to an external controller.",
     )
     p.add_argument(
         "--unsafe",
@@ -164,34 +169,36 @@ def main(argv: Sequence[str] | None = None) -> int:
         pcap_dir=ns.pcap_dir,
         unsafe=ns.unsafe,
         extra_compile_args=tuple(ns.extra_compile_arg),
+        external_controller=ns.external_controller,
     )
     if not ns.no_shell:
         print(f"Starting {ns.topology_file.name}...", flush=True)
 
-    with network as net:
-        if setup_fn is not None:
-            setup_fn(net)
-        if ns.no_shell:
-            with contextlib.suppress(KeyboardInterrupt):
-                _wait_for_signal()
-        else:
-            # Lazy-import the shell so `p4net --help` works without
-            # prompt_toolkit on PATH (it is a runtime dep so this is mostly
-            # paranoia, but it keeps `--help` cheap and side-effect-free).
-            from p4net.cli.shell import P4NetShell
+    try:
+        with network as net:
+            if setup_fn is not None:
+                setup_fn(net)
+            if ns.no_shell:
+                with contextlib.suppress(KeyboardInterrupt):
+                    _wait_for_signal()
+            else:
+                from p4net.cli.shell import P4NetShell
 
-            host_count = len(net.hosts)
-            switch_count = len(net.switches)
-            host_label = "host" if host_count == 1 else "hosts"
-            switch_label = "switch" if switch_count == 1 else "switches"
-            print(
-                f"Ready ({host_count} {host_label}, {switch_count} {switch_label}). "
-                "Type 'help' for commands.\n",
-                flush=True,
-            )
-            with contextlib.suppress(KeyboardInterrupt):
-                P4NetShell(net).run()
-            print("Stopping topology...", flush=True)
+                host_count = len(net.hosts)
+                switch_count = len(net.switches)
+                host_label = "host" if host_count == 1 else "hosts"
+                switch_label = "switch" if switch_count == 1 else "switches"
+                print(
+                    f"Ready ({host_count} {host_label}, {switch_count} {switch_label}). "
+                    "Type 'help' for commands.\n",
+                    flush=True,
+                )
+                with contextlib.suppress(KeyboardInterrupt):
+                    P4NetShell(net).run()
+                print("Stopping topology...", flush=True)
+    except NetworkError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     return 0
 
 

@@ -25,6 +25,7 @@ from p4net.network import Network
 
 def _network_with(hosts: list[str], switches: list[str]) -> MagicMock:
     n = MagicMock(spec=Network)
+    n.external_controller = False
     n.hosts = {h: MagicMock(name=f"host-{h}") for h in hosts}
     n.switches = {s: MagicMock(name=f"sw-{s}") for s in switches}
     n.is_running = True
@@ -83,6 +84,20 @@ def test_completer_suggests_help_topics() -> None:
         ("help unknown ", set()),
     ):
         assert {item.text for item in completer.get_completions(Document(query), event)} == expected
+
+
+def test_external_controller_limits_switch_help_and_completion() -> None:
+    network = _network_with([], ["s1"])
+    network.external_controller = True
+    dispatcher = CommandDispatcher(network)
+    completer = build_network_completer(dispatcher)
+    event = CompleteEvent(completion_requested=True)
+
+    for query in ("s1 ", "help s1 ", "help <switch> "):
+        assert {item.text for item in completer.get_completions(Document(query), event)} == {"log"}
+    overview = dispatcher.dispatch("help")
+    assert "<switch> log" in overview
+    assert "<switch> table" not in overview
 
 
 def test_shell_constructor_resolves_history_path(tmp_path: Path) -> None:

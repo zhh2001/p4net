@@ -30,6 +30,7 @@ from pathlib import Path
 
 import grpc
 import pytest
+from p4.v1 import p4runtime_pb2, p4runtime_pb2_grpc
 from pyroute2 import netns as namespace_backend
 from pytest_mock import MockerFixture
 
@@ -175,6 +176,41 @@ def test_single_host_loopback(tmp_path: Path) -> None:
     # After context manager exits, the namespace should be gone.
     assert h1 not in _list_netns()
     assert set(_list_netns()) - ns_before == set()
+
+
+def test_external_controller_installs_pipeline_and_forwards(tmp_path: Path) -> None:
+    suffix = _suffix()
+    h1, h2, s1 = f"a{suffix}", f"b{suffix}", f"s{suffix}"
+    mac1, mac2 = "00:00:00:00:00:01", "00:00:00:00:00:02"
+    topology = Topology()
+    topology.add_host(h1, ip="10.0.0.1/24", mac=mac1)
+    topology.add_host(h2, ip="10.0.0.2/24", mac=mac2)
+    topology.add_switch(s1, device_id=1, grpc_port=_free_port(), thrift_port=_free_port())
+    topology.add_link(h1, s1, port_b=1)
+    topology.add_link(h2, s1, port_b=2)
+    artifacts = P4Compiler(cache_dir=tmp_path / "cache").compile(_TWO_PORT_SWAP)
+    with Network(topology, log_dir=tmp_path / "logs", external_controller=True) as net:
+        switch = net.switch(s1).bmv2
+        with grpc.insecure_channel(switch.grpc_address) as channel:
+            stub = p4runtime_pb2_grpc.P4RuntimeStub(channel)
+            request = p4runtime_pb2.GetForwardingPipelineConfigRequest(device_id=1)
+            try:
+                config = stub.GetForwardingPipelineConfig(request, timeout=3)
+            except grpc.RpcError as error:
+                assert error.code() is grpc.StatusCode.FAILED_PRECONDITION
+            else:
+                assert not config.config.HasField("p4info")
+
+        _add_static_arp(net.host(h1), "10.0.0.2", mac2)
+        _add_static_arp(net.host(h2), "10.0.0.1", mac1)
+        assert not net.ping(h1, h2, timeout=1)
+        with P4RuntimeClient(switch.grpc_address, device_id=1, election_id=(0, 1)) as external:
+            assert external.is_connected()
+            external.set_pipeline_config(bmv2_json=artifacts.bmv2_json, p4info=artifacts.p4info)
+            assert net.ping(h1, h2)
+
+    assert not switch.is_running()
+    assert {h1, h2}.isdisjoint(_list_netns())
 
 
 # ---------------------------------------------------------------------------

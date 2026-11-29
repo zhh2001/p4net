@@ -35,7 +35,7 @@ The table shows two `/32` routes, and `pingall` reports `2/2 succeeded`. Enter `
 
 ## Why P4Net
 
-- **Start BMv2 with P4Runtime in one command.** P4Net compiles the P4 programs with `p4c`, starts BMv2, waits for the switches to be ready, connects its built-in P4Runtime client, and installs the pipelines.
+- **Start BMv2 with P4Runtime in one command.** P4Net compiles the P4 programs with `p4c`, starts BMv2, waits for the switches to be ready, connects its built-in P4Runtime client, and installs the pipelines. You can also [connect your own P4Runtime controller](cli.md#using-an-external-controller) to install pipelines and program the switches.
 - **Reuse the topology in automated tests.** The CLI runs the optional `setup(net)` function before opening the shell. A Python test can use the same topology and setup function, with `Network` as a context manager for startup and cleanup.
 - **Debug hosts and switches in one shell.** Run host commands and ping tests alongside P4Runtime table updates, counter reads, and PacketIn and PacketOut operations. See the [CLI reference](cli.md).
 - **Configure several switches concurrently.** The async P4Runtime example installs nine forwarding entries on three BMv2 switches from one Python event loop. See the [async example](examples/async-concurrent.md).

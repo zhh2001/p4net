@@ -443,6 +443,47 @@ def test_start_already_running_raises(patched: dict[str, Any], tmp_path: Path) -
         net.stop()
 
 
+def test_external_controller_skips_compilation_and_built_in_clients(
+    patched: dict[str, Any], tmp_path: Path
+) -> None:
+    net = Network(_make_simple_topology(), log_dir=tmp_path / "logs", external_controller=True)
+    with net:
+        assert net.external_controller
+        switch = net.switch("s1")
+        assert switch.bmv2 is patched["bmv2s"][0]
+        assert "h1" in net.hosts
+        patched["compiler"].compile.assert_not_called()
+        patched["client_factory"].assert_not_called()
+        assert patched["bmv2_factory"].call_args.kwargs["bmv2_json"] is None
+        switch.bmv2.wait_until_ready.assert_called_once()
+        for attr in ("client", "async_client", "compile_result"):
+            with pytest.raises(NetworkError, match="uses an external controller"):
+                getattr(switch, attr)
+
+    patched["bmv2s"][0].stop.assert_called_once()
+
+
+@pytest.mark.parametrize("unsafe", [False, True])
+def test_managed_switch_requires_p4_source(
+    patched: dict[str, Any], tmp_path: Path, unsafe: bool
+) -> None:
+    topo = Topology()
+    topo.add_host("h1")
+    topo.add_switch("s1", Path("managed.p4"))
+    topo.add_switch("s2")
+    topo.add_link("h1", "s1")
+    topo.add_link("s1", "s2")
+    log_dir, pcap_dir = tmp_path / "logs", tmp_path / "pcap"
+    net = Network(topo, log_dir=log_dir, pcap_dir=pcap_dir, unsafe=unsafe)
+    with pytest.raises(NetworkError, match="'s2' requires p4_src"):
+        net.start()
+    assert not log_dir.exists()
+    assert not pcap_dir.exists()
+    patched["compiler"].compile.assert_not_called()
+    patched["ns_factory"].assert_not_called()
+    patched["bmv2_factory"].assert_not_called()
+
+
 def test_lookup_unknown_raises(patched: dict[str, Any], tmp_path: Path) -> None:
     net = Network(_make_simple_topology(), log_dir=tmp_path / "logs")
     net.start()

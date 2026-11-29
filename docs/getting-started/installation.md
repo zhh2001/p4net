@@ -21,7 +21,7 @@ sudo apt update
 sudo apt install python3-venv python3-pip iproute2 iputils-ping procps
 ```
 
-Install the P4 compiler and BMv2 using their upstream instructions:
+Install the P4 compiler and BMv2 using their upstream instructions. If you run P4Net with an [external controller](../cli.md#using-an-external-controller) and already have the compiled pipeline files, the machine running P4Net can skip installing `p4c`.
 
 - **p4c**: follow the [packaged installation instructions](https://github.com/p4lang/p4c#installing-packaged-versions-of-p4c), or build it from source. The installation must include the BMv2 backend and the `core.p4` and `v1model.p4` headers.
 - **BMv2**: follow the [`simple_switch_grpc` build instructions](https://github.com/p4lang/behavioral-model/tree/main/targets/simple_switch_grpc#dependencies-and-build-steps). This target requires PI with Protobuf/gRPC support and BMv2 configured with `--with-pi`.

@@ -2,8 +2,9 @@
 
 `Network.start()` brings a `Topology` up step by step (compile P4, create
 namespaces, wire veth pairs, address them, apply impairments, launch BMv2,
-connect P4Runtime, push pipelines). Any failure rolls back partial state
-via `_do_stop()` before re-raising. `Network.stop()` is fully idempotent.
+connect P4Runtime, push pipelines). External controller mode starts BMv2
+with no pipeline and leaves P4Runtime to the external controller. Any
+startup failure rolls back partial state before re-raising.
 
 Cleanup safety net: the `_cleanup` module installs an atexit hook plus
 signal handlers on the main thread. In an event loop, signal
@@ -192,6 +193,7 @@ class Network:
         pcap_dir: Path | None = None,
         unsafe: bool = False,
         extra_compile_args: Sequence[str] = (),
+        external_controller: bool = False,
     ) -> None:
         self._topology = topology
         self._compiler = compiler if compiler is not None else P4Compiler()
@@ -200,6 +202,7 @@ class Network:
         self._pcap_dir = pcap_dir
         self._unsafe = unsafe
         self._extra_compile_args: tuple[str, ...] = tuple(extra_compile_args)
+        self._external_controller = external_controller
         self._running = False
         self._registered = False
 
@@ -234,6 +237,11 @@ class Network:
     def topology(self) -> Topology:
         """The ``Topology`` description backing this network."""
         return self._topology
+
+    @property
+    def external_controller(self) -> bool:
+        """Whether pipeline installation and arbitration are delegated to an external controller."""
+        return self._external_controller
 
     @property
     def hosts(self) -> Mapping[str, RunningHost]:
@@ -301,18 +309,20 @@ class Network:
     def start(self) -> None:
         """Bring the topology up end-to-end.
 
-        Validates the topology (unless ``unsafe=True``), compiles each P4
-        source, creates host namespaces and veth pairs, configures
-        addresses and impairment, launches BMv2 processes, opens
-        P4Runtime clients, and pushes pipeline configs. Waits up to five
-        seconds for configured IPv6 addresses to finish duplicate address
-        detection. On failure, rolls back via ``_do_stop`` before re-raising.
+        Validates the topology (unless ``unsafe=True``), creates host
+        namespaces and veth pairs, configures addresses and impairment,
+        and launches BMv2. In the default mode, it compiles the P4 sources
+        before starting BMv2, connects P4Runtime clients, and installs the
+        pipelines. With ``external_controller=True``, BMv2 starts with
+        ``--no-p4`` and the caller owns P4Runtime connections and pipelines.
+        Waits up to five seconds for configured IPv6 addresses to finish
+        duplicate address detection. On failure, rolls back before re-raising.
 
         Raises:
             NetworkAlreadyRunningError: if already running or starting.
             NetworkError: if shutdown is in progress or interrupts startup,
-                or configured IPv6 addresses fail duplicate address detection
-                or remain unready.
+                a managed switch lacks a P4 source, or configured IPv6
+                addresses fail duplicate address detection or remain unready.
         """
         self._run_start(self._prepare_start())
 
@@ -690,6 +700,13 @@ class Network:
         if not self._unsafe:
             self._topology.validate()
 
+        sources: dict[str, tuple[Path, str]] = {}
+        if not self._external_controller:
+            for sw_name, sw in self._topology.switches.items():
+                if sw.p4_src is None:
+                    raise NetworkError(f"switch {sw_name!r} requires p4_src in managed mode")
+                sources[sw_name] = (sw.p4_src, sw.arch)
+
         # 3. log/pcap dirs
         if self._log_dir_explicit is not None:
             self._log_dir = Path(self._log_dir_explicit)
@@ -699,11 +716,11 @@ class Network:
         if self._pcap_dir is not None:
             self._pcap_dir.mkdir(parents=True, exist_ok=True)
 
-        # 4. compile each switch's P4 source
-        for sw_name, sw in self._topology.switches.items():
+        # 4. compile each managed switch's P4 source
+        for sw_name, (p4_src, arch) in sources.items():
             self._compile_results[sw_name] = self._compiler.compile(
-                sw.p4_src,
-                arch=sw.arch,
+                p4_src,
+                arch=arch,
                 extra_args=self._extra_compile_args,
             )
 
@@ -739,14 +756,14 @@ class Network:
         # 9. BMv2 switches
         for sw_name, sw in self._topology.switches.items():
             port_to_iface = self._port_to_iface_for(sw_name)
-            compile_result = self._compile_results[sw_name]
+            compile_result = self._compile_results.get(sw_name)
             assert self._log_dir is not None
             bmv2 = BMv2Switch(
                 sw_name,
                 device_id=int(sw.device_id) if sw.device_id is not None else 0,
                 grpc_port=int(sw.grpc_port) if sw.grpc_port is not None else 50051,
                 thrift_port=int(sw.thrift_port) if sw.thrift_port is not None else 9090,
-                bmv2_json=compile_result.bmv2_json,
+                bmv2_json=compile_result.bmv2_json if compile_result is not None else None,
                 port_to_iface=port_to_iface,
                 log_dir=self._log_dir,
                 pcap_dir=self._pcap_dir if sw.pcap_enabled else None,
@@ -758,23 +775,24 @@ class Network:
             bmv2.wait_until_ready()
             logger.info("BMv2 %r ready on %s", sw_name, bmv2.grpc_address)
 
-        # 10. P4Runtime clients
-        election_id = (int(time.time_ns() // 1_000_000), 0)
-        for sw_name, bmv2 in self._bmv2_switches.items():
-            sw = self._topology.switches[sw_name]
-            client = P4RuntimeClient(
-                bmv2.grpc_address,
-                device_id=int(sw.device_id) if sw.device_id is not None else 0,
-                election_id=election_id,
-                thrift_address=("127.0.0.1", int(bmv2.thrift_port)),
-            )
-            self._clients[sw_name] = client
-            client.connect()
-            client.set_pipeline_config(
-                bmv2_json=self._compile_results[sw_name].bmv2_json,
-                p4info=self._compile_results[sw_name].p4info,
-            )
-            logger.info("P4Runtime client connected to %r as primary", sw_name)
+        # 10. managed P4Runtime clients
+        if not self._external_controller:
+            election_id = (int(time.time_ns() // 1_000_000), 0)
+            for sw_name, bmv2 in self._bmv2_switches.items():
+                client = P4RuntimeClient(
+                    bmv2.grpc_address,
+                    device_id=bmv2.device_id,
+                    election_id=election_id,
+                    thrift_address=("127.0.0.1", bmv2.thrift_port),
+                )
+                self._clients[sw_name] = client
+                client.connect()
+                compile_result = self._compile_results[sw_name]
+                client.set_pipeline_config(
+                    bmv2_json=compile_result.bmv2_json,
+                    p4info=compile_result.p4info,
+                )
+                logger.info("P4Runtime client connected to %r as primary", sw_name)
 
         # 11. Configured IPv6 addresses must be usable before startup succeeds.
         self._wait_for_ipv6_addresses()
@@ -791,8 +809,8 @@ class Network:
             self._running_switches[sw_name] = RunningSwitch(
                 sw,
                 self._bmv2_switches[sw_name],
-                self._clients[sw_name],
-                self._compile_results[sw_name],
+                self._clients.get(sw_name),
+                self._compile_results.get(sw_name),
             )
         logger.info("Network.start: ready")
 

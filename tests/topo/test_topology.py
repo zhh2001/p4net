@@ -840,6 +840,14 @@ def test_to_dict_from_dict_round_trip() -> None:
     assert t2.to_dict() == payload
 
 
+def test_round_trip_switch_without_p4_source() -> None:
+    topology = Topology()
+    switch = topology.add_switch("s1", device_id=1)
+    payload = topology.to_dict()
+    assert payload["switches"]["s1"]["p4_src"] is None
+    assert Topology.from_dict(payload).switches["s1"] == switch
+
+
 def test_round_trip_preserves_validate_passing() -> None:
     t = _build_sample()
     t.validate()

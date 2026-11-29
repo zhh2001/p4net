@@ -256,14 +256,14 @@ class RunningHost:
 
 
 class RunningSwitch:
-    """A switch whose BMv2 process is up and whose P4Runtime client is connected."""
+    """A running BMv2 switch with a P4Runtime client in managed mode."""
 
     def __init__(
         self,
         switch: P4Switch,
         bmv2: BMv2Switch,
-        client: P4RuntimeClient,
-        compile_result: CompileResult,
+        client: P4RuntimeClient | None,
+        compile_result: CompileResult | None,
     ) -> None:
         self._switch = switch
         self._bmv2 = bmv2
@@ -294,12 +294,23 @@ class RunningSwitch:
 
         Once network shutdown starts closing switch clients, calling
         ``connect()`` on this client raises ``p4net.control.ConnectionError``.
+
+        Raises:
+            NetworkError: if the network uses an external controller.
         """
+        if self._client is None:
+            raise NetworkError(f"switch {self.name!r} uses an external controller")
         return self._client
 
     @property
     def compile_result(self) -> CompileResult:
-        """The compiler output (BMv2 JSON + P4Info paths) used by this switch."""
+        """The compiler output (BMv2 JSON + P4Info paths) used by this switch.
+
+        Raises:
+            NetworkError: if the network uses an external controller.
+        """
+        if self._compile_result is None:
+            raise NetworkError(f"switch {self.name!r} uses an external controller")
         return self._compile_result
 
     @property
@@ -352,6 +363,7 @@ class RunningSwitch:
 
         Raises:
             NetworkNotRunningError: if the network has retired this switch during shutdown.
+            NetworkError: if the network uses an external controller.
 
         **Stable** in p4net 1.x since version 1.7.0 — see
         ``AsyncP4RuntimeClient``.
@@ -360,12 +372,13 @@ class RunningSwitch:
             if self._stopped:
                 raise NetworkNotRunningError(f"switch {self.name!r} is not running")
             if self._async_client is None:
+                sync_client = self.client
                 client = AsyncP4RuntimeClient(
                     grpc_address=("127.0.0.1", self._bmv2.grpc_port),
                     device_id=self._bmv2.device_id,
                     thrift_address=("127.0.0.1", self._bmv2.thrift_port),
                 )
-                client._pipeline_state = self._client._pipeline_state
+                client._pipeline_state = sync_client._pipeline_state
                 client._read_pipeline_on_first_connect = True
                 self._async_client = client
             return self._async_client

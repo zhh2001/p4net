@@ -4,7 +4,7 @@ description: Start a topology and use the p4net shell to inspect hosts, test con
 
 # CLI reference
 
-The `p4net` command starts a topology and opens an interactive shell. From the shell you can run host commands, test connectivity, program switch tables, read counters, and manage multicast groups. The command is included when you [install p4net](getting-started/installation.md).
+The `p4net` command starts a topology and opens an interactive shell. From the shell you can run host commands and test connectivity. In the default mode, you can also program switch tables, read counters, and manage multicast groups. The command is included when you [install p4net](getting-started/installation.md).
 
 ## Starting the shell
 
@@ -31,8 +31,9 @@ Stopping topology...
 The CLI accepts the following arguments.
 
 ```text
-usage: p4net [-h] [--no-shell] [--unsafe] [--log-dir LOG_DIR]
-             [--pcap-dir PCAP_DIR] [--extra-compile-arg ARG] [-v]
+usage: p4net [-h] [--no-shell] [--external-controller] [--unsafe]
+             [--log-dir LOG_DIR] [--pcap-dir PCAP_DIR]
+             [--extra-compile-arg ARG] [-v]
              topology_file
 ```
 
@@ -40,13 +41,33 @@ usage: p4net [-h] [--no-shell] [--unsafe] [--log-dir LOG_DIR]
 | --- | --- |
 | `-h`, `--help` | Print startup help and exit. |
 | `--no-shell` | Start the network, run `setup(net)` if present, and wait for `SIGINT` or `SIGTERM` to shut down. |
+| `--external-controller` | Start BMv2 without a pipeline and let an external controller manage it through P4Runtime. |
 | `--unsafe` | Skip `Topology.validate()` before startup. |
 | `--log-dir DIR` | Store BMv2 logs in `DIR`. Defaults to a new temporary directory. |
 | `--pcap-dir DIR` | Save per-port BMv2 captures in `DIR`. Captures are disabled when omitted. |
-| `--extra-compile-arg ARG` | Forward an argument to `p4c`. Repeat for multiple arguments. For a value starting with `-`, use the form `--extra-compile-arg=-DDEBUG`. |
+| `--extra-compile-arg ARG` | Forward an argument to `p4c` in managed mode. Repeat for multiple arguments. For a value starting with `-`, use the form `--extra-compile-arg=-DDEBUG`. |
 | `-v`, `--verbose` | Set logging to INFO. Use `-vv` for DEBUG. The default is WARNING. |
 
 With `--pcap-dir` set, `pcap_enabled=False` in `Topology.add_switch()` excludes that switch from capture.
+
+### Using an external controller
+
+Use `--external-controller` to run the topology with your own P4Runtime controller. In Python, use `Network(topology, external_controller=True)`.
+
+```bash
+sudo p4net --external-controller topology.py
+```
+
+Switches can omit `p4_src` in this mode. For example, `topology.add_switch("s1", device_id=1, grpc_port=9559)` makes `s1` available at `127.0.0.1:9559` with device ID `1`. Run the controller in the same network namespace as `p4net`, typically in another terminal on the same machine. In the shell, run `switches` to see each gRPC address and device ID. From Python, read `grpc_address` and `device_id` on `net.switch("s1").bmv2`.
+
+P4Net starts BMv2 without a forwarding pipeline. The controller connects, establishes primary status through P4Runtime arbitration, and installs the pipeline using BMv2 JSON and P4Info. The following command builds both files from the [Quick Start program](getting-started/quickstart.md#create-two-files).
+
+```bash
+p4c --target bmv2 --arch v1model --p4runtime-files port_swap.p4info.txtpb \
+  -o . port_swap.p4
+```
+
+The CLI still runs `setup(net)` if defined. Keep host setup there and move switch configuration that uses `net.switch(...).client` or `.async_client` into the controller. Use the shell to run host commands, check connectivity, and view switch logs. Add `--no-shell` to run without the interactive prompt.
 
 ### Using `sudo` with a virtual environment
 
@@ -91,7 +112,7 @@ h2    10.0.0.2/24  fd00::2/64   h2-eth0
 
 ### `switches`
 
-List each switch's gRPC address, BMv2 process PID, and log file path.
+List each switch's gRPC address, BMv2 process PID, and log file path. In external controller mode, also show the device ID.
 
 ### `pingall [count] [timeout]`
 

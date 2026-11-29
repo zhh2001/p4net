@@ -51,6 +51,7 @@ def _make_network(
     net.hosts = hosts or {}
     net.switches = switches or {}
     net.is_running = is_running
+    net.external_controller = False
     net.log_dir = log_dir if log_dir is not None else MagicMock(side_effect=RuntimeError)
     net.host = lambda name: net.hosts[name]
     net.switch = lambda name: net.switches[name]
@@ -262,6 +263,17 @@ def test_switches_handles_no_switches() -> None:
     d = CommandDispatcher(_make_network(hosts={"h1": _make_host("h1", "10.0.0.1", {})}))
     out = d.dispatch("switches")
     assert "no switches" in out
+
+
+def test_switches_shows_device_id_for_external_controller(two_host_network: MagicMock) -> None:
+    two_host_network.external_controller = True
+    two_host_network.switches["s1"].bmv2.device_id = 42
+    dispatcher = CommandDispatcher(two_host_network)
+
+    header, row = dispatcher.dispatch("switches").splitlines()
+    assert header.split() == ["name", "grpc_addr", "device_id", "pid", "log_file"]
+    assert row.split() == ["s1", "127.0.0.1:50051", "42", "12345", "/tmp/s1.log"]
+    assert header.index("device_id") == row.index("42")
 
 
 # ---------------------------------------------------------------------------

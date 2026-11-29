@@ -21,7 +21,7 @@ sudo apt update
 sudo apt install python3-venv python3-pip iproute2 iputils-ping procps
 ```
 
-然后按照上游文档安装 P4 编译器和 BMv2：
+然后按照上游文档安装 P4 编译器和 BMv2。如果使用[外部控制器](../cli.md#使用外部控制器)，且已有编译好的流水线文件，运行 P4Net 的机器可以省略 `p4c`。
 
 - **p4c**：参照[软件包安装说明](https://github.com/p4lang/p4c#installing-packaged-versions-of-p4c)，也可以从源码构建。安装结果需要包含 BMv2 后端，以及 `core.p4` 和 `v1model.p4` 头文件。
 - **BMv2**：参照 [`simple_switch_grpc` 构建说明](https://github.com/p4lang/behavioral-model/tree/main/targets/simple_switch_grpc#dependencies-and-build-steps)。该目标需要支持 Protobuf/gRPC 的 PI，构建 BMv2 时需启用 `--with-pi`。

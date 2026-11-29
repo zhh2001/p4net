@@ -44,7 +44,7 @@ def _host_to_dict(host: Host) -> dict[str, Any]:
 def _switch_to_dict(sw: P4Switch) -> dict[str, Any]:
     return {
         "name": sw.name,
-        "p4_src": str(sw.p4_src),
+        "p4_src": str(sw.p4_src) if sw.p4_src is not None else None,
         "arch": sw.arch,
         "device_id": sw.device_id,
         "grpc_port": sw.grpc_port,
@@ -168,7 +168,7 @@ class Topology:
     def add_switch(
         self,
         name: str,
-        p4_src: Path,
+        p4_src: Path | None = None,
         *,
         arch: str = "v1model",
         device_id: int | None = None,
@@ -182,7 +182,7 @@ class Topology:
 
         Args:
             name: Switch name; must be unique across hosts and switches.
-            p4_src: Path to the P4 source file the switch should run.
+            p4_src: Path to the P4 source file. May be omitted in external controller mode.
             arch: P4 architecture name; only ``"v1model"`` is supported.
             device_id: P4Runtime device ID. Auto-assigned starting at 0.
             grpc_port: gRPC bind port. Auto-assigned starting at 50051.
@@ -644,7 +644,7 @@ class Topology:
             ) from exc
 
     def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-serialisable snapshot of the topology."""
+        """Return a JSON-serialisable snapshot, using ``None`` for an omitted P4 source."""
         return {
             "hosts": {name: _host_to_dict(host) for name, host in self._hosts.items()},
             "switches": {name: _switch_to_dict(sw) for name, sw in self._switches.items()},
@@ -672,7 +672,7 @@ class Topology:
         for name, sw_data in data.get("switches", {}).items():
             topo._switches[name] = P4Switch(
                 name=sw_data["name"],
-                p4_src=Path(sw_data["p4_src"]),
+                p4_src=sw_data.get("p4_src"),
                 arch=sw_data.get("arch", "v1model"),
                 device_id=sw_data.get("device_id"),
                 grpc_port=sw_data.get("grpc_port"),

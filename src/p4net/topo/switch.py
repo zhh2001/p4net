@@ -20,11 +20,12 @@ _CPU_PORT_MAX = 510
 class P4Switch:
     """A P4-programmable switch backed by BMv2 simple_switch_grpc.
 
+    A network in external controller mode can run without a P4 source.
     Device IDs and port numbers accept ints, excluding bool, or None.
     """
 
     name: str
-    p4_src: Path
+    p4_src: Path | None = None
     arch: str = "v1model"
     device_id: int | None = None
     grpc_port: int | None = None
@@ -36,11 +37,11 @@ class P4Switch:
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not NAME_RE.fullmatch(self.name):
             raise TopologyError(f"invalid switch name {self.name!r}: must match {NAME_RE.pattern}")
-        # Coerce p4_src to Path (frozen dataclass: bypass via object.__setattr__).
-        if not isinstance(self.p4_src, Path):
-            object.__setattr__(self, "p4_src", Path(self.p4_src))
-        if self.p4_src.suffix != ".p4":
-            raise TopologyError(f"p4_src {str(self.p4_src)!r}: file must have .p4 suffix")
+        if self.p4_src is not None:
+            p4_src = Path(self.p4_src)
+            if p4_src.suffix != ".p4":
+                raise TopologyError(f"p4_src {str(p4_src)!r}: file must have .p4 suffix")
+            object.__setattr__(self, "p4_src", p4_src)
         if self.arch != "v1model":
             raise TopologyError(
                 f"unsupported arch {self.arch!r}: only 'v1model' is supported in this release"

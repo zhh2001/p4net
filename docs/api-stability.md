@@ -35,21 +35,21 @@ The sync and async clients have different call patterns and some different metho
 
 | Symbol | Tier | Scope |
 | --- | --- | --- |
-| `Host`, `P4Switch` | Stable | Documented data fields and their types. New fields may be added with compatible defaults. |
+| `Host`, `P4Switch` | Stable | Documented fields and types. New fields may be added with compatible defaults. `P4Switch.p4_src` may be `None` when the network uses an external controller. |
 | `Link`, `LinkEndpoint` | Stable | Endpoint fields, MTU, symmetric impairments, per-direction overrides, and additive delay, jitter, and loss fields. |
-| `Topology` | Stable | Node and link construction, lookups, validation, Graphviz export, and serialization. The `to_dict()` / `from_dict()` round-trip format is part of the contract. |
+| `Topology` | Stable | Node and link construction, lookups, validation, Graphviz export, and `to_dict()` / `from_dict()` round trips. An omitted P4 source is stored as `null` in JSON. |
 | `TopologyError` | Stable | Topology validation errors. |
 
 ### `p4net.network`
 
 | Symbol | Tier | Scope |
 | --- | --- | --- |
-| `Network` | Stable | Lifecycle, host and switch access, `ping()`, `pingall()`, and `pingall6()`. In an event loop, use `await net.astart()` and `await net.astop()` to wait for startup and shutdown. Cancellation waits for cleanup. |
+| `Network` | Stable | Lifecycle, `external_controller`, host and switch access, `ping()`, `pingall()`, and `pingall6()`. In an event loop, use `await net.astart()` and `await net.astop()` to wait for startup and shutdown. Cancellation waits for cleanup. |
 | `Network.xterm` | Experimental | Opens a host terminal through the available X display. |
 | `Network.boot_timestamps` | Stable | Returns a new dictionary mapping switch names to their `boot_timestamp_us` values. Editing the dictionary does not change the network. Raises `NetworkNotRunningError` when the network is not running. |
 | `RunningHost` | Stable | Host descriptor, namespace and interface access, addresses, command execution, and ping. |
-| `RunningSwitch` | Stable | Switch descriptor, BMv2 process, sync client, compiler outputs, and log path. Once network shutdown starts closing switch clients, calling `connect()` on the switch's sync client raises `p4net.control.ConnectionError`. |
-| `RunningSwitch.async_client` | Stable since 1.7 | Lazily creates one unconnected client per running switch. Each new connection reads P4Info from the switch. Shutdown closes and clears the cached client. Once the switch enters cleanup, accessing this property raises `NetworkNotRunningError` and calling `connect()` on a retained client raises `p4net.control.ConnectionError`. |
+| `RunningSwitch` | Stable | Switch descriptor, BMv2 process, and log path. The default mode also provides `client` and `compile_result`. In external controller mode, these properties raise `NetworkError`. Once shutdown starts closing clients, calling `connect()` on a retained sync client raises `p4net.control.ConnectionError`. |
+| `RunningSwitch.async_client` | Stable since 1.7 | In the default mode, creates an unconnected client on first access. Each new connection reads P4Info from the switch. Shutdown closes and clears the cached client. Once the switch enters cleanup, accessing this property raises `NetworkNotRunningError` and calling `connect()` on a retained client raises `p4net.control.ConnectionError`. Access in external controller mode raises `NetworkError`. |
 | `RunningSwitch.boot_timestamp_us` | Stable | Unix microseconds recorded just before launching the BMv2 process. Raises `NetworkNotRunningError` if the underlying process has no boot timestamp. |
 | `NetworkError`, `NetworkAlreadyRunningError`, `NetworkNotRunningError`, `NodeNotFoundError` | Stable | Network lifecycle and node lookup errors. |
 
@@ -62,7 +62,7 @@ The sync and async clients have different call patterns and some different metho
 | `AsyncOperationCancelledError` | Stable since 1.7 | Async client cancellation error, subclassing `P4RuntimeError`. See the [async guide](async-client.md#errors-timeouts-and-cancellation) for the conditions that raise it. |
 | `P4RuntimeClient.read_counter`, `P4RuntimeClient.reset_counter` | Stable | Read or reset indirect counter cells. On BMv2, the P4Info counter unit determines which fields are reset. |
 | `P4RuntimeClient.read_register`, `P4RuntimeClient.write_register`, `AsyncP4RuntimeClient.read_register`, `AsyncP4RuntimeClient.write_register` | Stable | Read a register cell or array and write a cell through BMv2's Thrift service using `simple_switch_CLI`. |
-| Automatic election ID generation | Provisional | `Network` and async clients without an explicit ID use millisecond timestamps. A directly constructed sync client defaults to `(1, 0)`. The explicit `(high, low)` parameter format is stable. |
+| Automatic election ID generation | Provisional | `Network` in managed mode and async clients without an explicit ID use millisecond timestamps. A directly constructed sync client defaults to `(1, 0)`. The explicit `(high, low)` parameter format is stable. |
 | `P4InfoIndex` | Stable | P4Info loading, table/action/counter/register lookup, match and action encoding, and controller metadata helpers. The formatting method below has its own tier. |
 | `P4InfoIndex.decode_match` | Provisional | Formats matches using P4Info field widths: IPv4 at 32 bits, MAC at 48 bits, IPv6 at 128 bits, and decimal values at other widths. |
 | `CounterData` | Stable | `packet_count` and `byte_count`. |
@@ -96,7 +96,7 @@ These primitives support direct management of Linux resources and BMv2 processes
 | Interface | Tier | Scope |
 | --- | --- | --- |
 | Interactive commands | Stable | Command syntax and documented behavior in the [CLI reference](cli.md). |
-| `p4net` console script | Stable | Topology file argument, `--no-shell`, `--unsafe`, `--log-dir`, `--pcap-dir`, `--extra-compile-arg`, and verbosity options. |
+| `p4net` console script | Stable | Topology file argument, `--no-shell`, `--external-controller`, `--unsafe`, `--log-dir`, `--pcap-dir`, `--extra-compile-arg`, and verbosity options. |
 | `CommandDispatcher`, `P4NetShell` | Experimental | Python classes that implement command dispatch and the interactive shell. |
 | `CLIError`, `CLIExit`, `CLIUsageError` | Stable | CLI errors and shell exit signaling. |
 

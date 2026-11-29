@@ -35,21 +35,21 @@ description: p4net 公开接口的稳定性等级、弃用规则和各包分类�
 
 | 符号 | 等级 | 范围 |
 | --- | --- | --- |
-| `Host`、`P4Switch` | 稳定 | 文档公开的数据字段及其类型。可以增加带兼容默认值的字段。 |
+| `Host`、`P4Switch` | 稳定 | 文档公开的字段及其类型。新增字段需提供兼容的默认值。使用外部控制器时，`P4Switch.p4_src` 可以为 `None`。 |
 | `Link`、`LinkEndpoint` | 稳定 | 端点字段、MTU、对称链路参数、分方向覆盖参数，以及延迟、抖动和丢包的叠加参数。 |
-| `Topology` | 稳定 | 节点和链路创建、查询、校验、Graphviz 导出及序列化。`to_dict()` / `from_dict()` 的往返格式也属于兼容范围。 |
+| `Topology` | 稳定 | 节点和链路创建、查询、校验、Graphviz 导出和 `to_dict()` / `from_dict()` 序列化。省略 P4 源码时，JSON 中的 `p4_src` 为 `null`。 |
 | `TopologyError` | 稳定 | 拓扑校验错误。 |
 
 ### `p4net.network`
 
 | 符号 | 等级 | 范围 |
 | --- | --- | --- |
-| `Network` | 稳定 | 启停、主机和交换机访问、`ping()`、`pingall()`、`pingall6()`。在事件循环中，使用 `await net.astart()` 和 `await net.astop()` 等待启动和关闭。取消时先完成清理。 |
+| `Network` | 稳定 | 启停、`external_controller`、主机和交换机访问、`ping()`、`pingall()`、`pingall6()`。在事件循环中，使用 `await net.astart()` 和 `await net.astop()` 等待启动和关闭。取消时先完成清理。 |
 | `Network.xterm` | 实验性 | 通过可用的 X 显示服务打开主机终端。 |
 | `Network.boot_timestamps` | 稳定 | 每次返回一个新字典，将交换机名映射到对应的 `boot_timestamp_us`。修改该字典不影响网络状态。网络未运行时抛出 `NetworkNotRunningError`。 |
 | `RunningHost` | 稳定 | 主机描述、命名空间和接口访问、地址、命令执行及 ping。 |
-| `RunningSwitch` | 稳定 | 交换机描述、BMv2 进程、同步客户端、编译产物及日志路径。网络开始清理交换机客户端后，对交换机的同步客户端调用 `connect()` 会抛出 `p4net.control.ConnectionError`。 |
-| `RunningSwitch.async_client` | 稳定，自 1.7 起 | 每台运行中的交换机在首次访问时创建一个未连接的客户端。每次建立新连接时，客户端都会从交换机回读 P4Info。关闭网络时会关闭并清除缓存的客户端。交换机进入清理阶段后，访问该属性会抛出 `NetworkNotRunningError`，对已取得的客户端调用 `connect()` 会抛出 `p4net.control.ConnectionError`。 |
+| `RunningSwitch` | 稳定 | 交换机描述、BMv2 进程及日志路径。默认模式还提供 `client` 和 `compile_result`。使用外部控制器时，访问这两个属性会抛出 `NetworkError`。网络开始清理客户端后，对已取得的同步客户端调用 `connect()` 会抛出 `p4net.control.ConnectionError`。 |
+| `RunningSwitch.async_client` | 稳定，自 1.7 起 | 默认模式下，首次访问时为该交换机创建一个未连接的客户端。每次建立新连接时，客户端从交换机回读 P4Info。网络关闭时会关闭连接并清除缓存。交换机进入清理阶段后，访问该属性会抛出 `NetworkNotRunningError`，对已取得的客户端调用 `connect()` 会抛出 `p4net.control.ConnectionError`。使用外部控制器时，访问该属性会抛出 `NetworkError`。 |
 | `RunningSwitch.boot_timestamp_us` | 稳定 | 启动 BMv2 进程前记录的 Unix 微秒时间戳。底层进程没有启动时间戳时抛出 `NetworkNotRunningError`。 |
 | `NetworkError`、`NetworkAlreadyRunningError`、`NetworkNotRunningError`、`NodeNotFoundError` | 稳定 | 网络启停和节点查询错误。 |
 
@@ -62,7 +62,7 @@ description: p4net 公开接口的稳定性等级、弃用规则和各包分类�
 | `AsyncOperationCancelledError` | 稳定，自 1.7 起 | 异步客户端的取消异常，继承 `P4RuntimeError`。具体触发条件见[异步指南](async-client.md#错误超时与取消)。 |
 | `P4RuntimeClient.read_counter`、`P4RuntimeClient.reset_counter` | 稳定 | 读取或重置间接计数器单元。BMv2 按 P4Info 中的计数单位清零对应字段。 |
 | `P4RuntimeClient.read_register`、`P4RuntimeClient.write_register`、`AsyncP4RuntimeClient.read_register`、`AsyncP4RuntimeClient.write_register` | 稳定 | 通过 BMv2 的 Thrift 服务和 `simple_switch_CLI` 读取寄存器单元或数组、写入单个单元。 |
-| 自动生成选举 ID 的策略 | 暂定 | `Network` 和未显式指定 ID 的异步客户端使用毫秒时间戳。直接创建的同步客户端默认使用 `(1, 0)`。显式传入的 `(high, low)` 参数格式保持稳定。 |
+| 自动生成选举 ID 的策略 | 暂定 | `Network` 的内置客户端和未显式指定 ID 的异步客户端使用毫秒时间戳。直接创建的同步客户端默认使用 `(1, 0)`。显式传入的 `(high, low)` 参数格式保持稳定。 |
 | `P4InfoIndex` | 稳定 | P4Info 加载、表/动作/计数器/寄存器查询、匹配和动作编码，以及控制器元数据处理。下方单列的格式化方法有自己的等级。 |
 | `P4InfoIndex.decode_match` | 暂定 | 按 P4Info 字段位宽格式化匹配值：32 位为 IPv4，48 位为 MAC，128 位为 IPv6，其他位宽为十进制。 |
 | `CounterData` | 稳定 | `packet_count` 和 `byte_count`。 |
@@ -96,7 +96,7 @@ description: p4net 公开接口的稳定性等级、弃用规则和各包分类�
 | 接口 | 等级 | 范围 |
 | --- | --- | --- |
 | 交互命令 | 稳定 | [CLI 参考](cli.md)中的命令语法和行为。 |
-| `p4net` 控制台入口 | 稳定 | 拓扑文件参数、`--no-shell`、`--unsafe`、`--log-dir`、`--pcap-dir`、`--extra-compile-arg` 和日志详细程度选项。 |
+| `p4net` 控制台入口 | 稳定 | 拓扑文件参数、`--no-shell`、`--external-controller`、`--unsafe`、`--log-dir`、`--pcap-dir`、`--extra-compile-arg` 和日志详细程度选项。 |
 | `CommandDispatcher`、`P4NetShell` | 实验性 | 实现命令分发和交互终端的 Python 类。 |
 | `CLIError`、`CLIExit`、`CLIUsageError` | 稳定 | CLI 错误和退出信号。 |
 

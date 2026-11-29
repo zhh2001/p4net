@@ -9,12 +9,13 @@ from collections.abc import Iterator
 from dataclasses import fields
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, PropertyMock
 
 import pytest
 from pytest_mock import MockerFixture
 
 from p4net.cli import main as cli_main
+from p4net.network import NetworkError
 
 
 @pytest.fixture(autouse=True)
@@ -177,6 +178,38 @@ def test_main_missing_file_returns_nonzero(
     assert "not found" in captured.err.lower()
 
 
+def test_main_reports_managed_switch_without_p4_source(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    path = tmp_path / "topology.py"
+    path.write_text(
+        "from p4net.topo import Topology\ntopology = Topology()\ntopology.add_switch('s1')\n"
+    )
+
+    assert cli_main.main([str(path), "--no-shell"]) == 1
+    assert capsys.readouterr().err == "error: switch 's1' requires p4_src in managed mode\n"
+
+
+def test_main_reports_network_error_in_external_setup(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, mock_network: MagicMock
+) -> None:
+    path = tmp_path / "topology.py"
+    path.write_text(
+        "from p4net.topo import Topology\n"
+        "topology = Topology()\n"
+        "def setup(net):\n"
+        "    net.switch('s1').client\n"
+    )
+    switch = mock_network._instance.switch.return_value
+    type(switch).client = PropertyMock(
+        side_effect=NetworkError("switch 's1' uses an external controller")
+    )
+
+    assert cli_main.main([str(path), "--external-controller", "--no-shell"]) == 1
+    mock_network._instance.__exit__.assert_called_once()
+    assert capsys.readouterr().err == "error: switch 's1' uses an external controller\n"
+
+
 def test_main_topology_file_without_topology(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -212,14 +245,19 @@ def test_main_setup_not_callable(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("external_controller", [False, True])
 def test_main_no_setup_no_shell(
-    tmp_path: Path, mock_network: MagicMock, mocker: MockerFixture
+    tmp_path: Path, mock_network: MagicMock, mocker: MockerFixture, external_controller: bool
 ) -> None:
     p = _write_topology_file(tmp_path, has_setup=False)
     mocker.patch("p4net.cli.main._wait_for_signal", return_value=None)
-    rc = cli_main.main([str(p), "--no-shell"])
+    args = [str(p), "--no-shell"]
+    if external_controller:
+        args.append("--external-controller")
+    rc = cli_main.main(args)
     assert rc == 0
     mock_network.assert_called_once()
+    assert mock_network.call_args.kwargs["external_controller"] is external_controller
     # Network entered as context manager, exited cleanly.
     mock_network._instance.__enter__.assert_called_once()
     mock_network._instance.__exit__.assert_called_once()
