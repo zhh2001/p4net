@@ -182,12 +182,17 @@ def test_timeout_preserves_live_child_diagnostics_before_cleanup(
 
 @pytest.mark.parametrize("host", ["127.0.0.1", "0.0.0.0", "localhost"])
 def test_readiness_accepts_owned_listeners(
-    python_switch: Callable[..., BMv2Switch], host: str, tmp_path: Path
+    python_switch: Callable[..., BMv2Switch], host: str
 ) -> None:
     sw = python_switch(grpc_bind_addr=host)
     sw.wait_until_ready(timeout=3.0)
-    assert sw.is_running()
-    assert (tmp_path / "both.ready").exists()
+
+    grpc_host = "127.0.0.1" if host == "0.0.0.0" else host
+    with (
+        socket.create_connection((grpc_host, sw.grpc_port), timeout=3.0),
+        socket.create_connection(("127.0.0.1", sw.thrift_port), timeout=3.0),
+    ):
+        assert sw.is_running()
 
 
 def test_readiness_rejects_shared_grpc_listener(
