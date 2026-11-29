@@ -190,19 +190,25 @@ jobs:
       - name: Install package
         run: python -m pip install -e '.[dev]'
 
-      - name: Verify all six directions in the async example
+      - name: Verify async connectivity and bidirectional TCP forwarding
         run: |
           report="$RUNNER_TEMP/p4-toolchain-smoke.xml"
           time sudo "$(command -v python)" -m pytest -v \
             --run-integration --run-p4c --run-bmv2 --junitxml="$report" \
-            tests/control/test_async_client_integration.py::test_async_concurrent_example_connects_all_hosts
+            tests/control/test_async_client_integration.py::test_async_concurrent_example_connects_all_hosts \
+            tests/network/test_orchestrator_integration.py::test_multi_switch_chain_with_two_port_swap
           python - "$report" <<'PY'
           import sys
           import xml.etree.ElementTree as ET
 
           cases = ET.parse(sys.argv[1]).findall(".//testcase")
-          if len(cases) != 1 or any(
-              cases[0].find(status) is not None for status in ("skipped", "failure", "error")
-          ):
-              raise SystemExit("The P4 toolchain smoke test must run and pass.")
+          expected = {
+              "test_async_concurrent_example_connects_all_hosts",
+              "test_multi_switch_chain_with_two_port_swap",
+          }
+          if len(cases) != len(expected) or {case.get("name") for case in cases} != expected:
+              raise SystemExit("Both P4 toolchain smoke tests must run exactly once.")
+          for case in cases:
+              if any(case.find(status) is not None for status in ("skipped", "failure", "error")):
+                  raise SystemExit(f"{case.get('name')} must run and pass.")
           PY
