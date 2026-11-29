@@ -31,52 +31,17 @@ about the attack surface.
 
 ## Privilege model
 
-The following operations require `root` or `CAP_NET_ADMIN`:
+Run experiments with `sudo` as shown in the
+[installation guide](https://zhh2001.github.io/p4net/getting-started/installation/).
+Defining a topology and compiling a P4 program can use a regular account.
 
-- Creating and destroying network namespaces (`ip netns add` /
-  `ip netns del`).
-- Creating, configuring, and destroying veth pairs (`ip link add type
-  veth`, `ip addr add`, `ip link set up/down`, `ip link del`).
-- Programming traffic-control queueing disciplines (`tc qdisc add ...
-  netem`).
-- Writing per-interface `sysctl` knobs
-  (`net.ipv6.conf.<iface>.disable_ipv6` etc.).
-- Binding TCP and UDP ports for BMv2's gRPC and Thrift services.
-- Running BMv2 itself (it uses `cap_net_admin` for raw-socket data-path
-  ingress/egress).
-
-Most users invoke p4net via `sudo`. The orchestrator does not require
-`CAP_SYS_ADMIN` for its own work; it does invoke `ip netns exec`,
-which the kernel implements with `setns()`, but that path runs in
-the user's privilege envelope rather than escalating.
-
-## Capability alternative to `sudo`
-
-A common alternative is to grant `CAP_NET_ADMIN` to the Python
-interpreter directly:
-
-```sh
-sudo setcap 'cap_net_admin,cap_sys_admin+ep' "$(readlink -f $(which python3))"
-```
-
-**Trade-off.** This grants the capability to *every* invocation of
-that Python interpreter, including untrusted scripts. If the
-interpreter is shared across the system, prefer a dedicated venv
-interpreter:
-
-```sh
-python3 -m venv /opt/p4net-venv
-sudo setcap 'cap_net_admin,cap_sys_admin+ep' /opt/p4net-venv/bin/python
-```
-
-The capability persists across `pip install` calls into that venv,
-but other Python interpreters on the system remain unprivileged.
-
-Note: file capabilities are stripped on `setuid`-style boundaries and
-on shebang resolution to a different interpreter. If `p4net --help`
-fails to find the binary under `sudo`, the
-[Installation guide](https://zhh2001.github.io/p4net/getting-started/installation/)
-documents the explicit-`PATH` workaround.
+Starting a network creates Linux network namespaces and configures veth
+interfaces and traffic control. p4net also runs `ip netns exec` to execute
+commands inside the host namespaces. Linux checks `CAP_SYS_ADMIN` when
+creating or entering a network namespace, `CAP_NET_ADMIN` when configuring
+interfaces and traffic control, and `CAP_NET_RAW` when opening raw packet
+sockets for BMv2. These checks apply to the processes performing the
+operations, including subprocesses launched by p4net.
 
 ## Trust boundaries
 
@@ -89,16 +54,13 @@ documents the explicit-`PATH` workaround.
   ecosystem is responsible for compiler-level safety. For p4c
   vulnerabilities, see the
   [p4lang/p4c security policy](https://github.com/p4lang/p4c/security).
-- **BMv2 listens on `127.0.0.1` by default.** The orchestrator binds
-  gRPC (and optionally Thrift) ports to loopback. Do not change
-  this binding to `0.0.0.0` without an external firewall in place;
-  exposing BMv2 on a network interface gives any client on that
-  network full pipeline-write access via P4Runtime.
-- **Control-plane gRPC traffic between the Python process and BMv2
-  is unencrypted loopback.** This is appropriate for a single-host
-  lab. If you ever bridge this traffic across hosts (e.g. by
-  forwarding the gRPC port over SSH), use TLS or a transport-level
-  authenticated channel.
+- **P4Runtime gRPC** binds to `127.0.0.1` by default and uses an
+  unencrypted connection. Use an authenticated, encrypted channel if you
+  forward this traffic across hosts.
+- **BMv2 Thrift** listens on all IPv4 interfaces in the switch process's
+  network namespace. p4net connects to it through `127.0.0.1` for register
+  operations. Restrict access to the Thrift port with a firewall or run
+  the experiment in an isolated network namespace.
 - **The compiler cache directory** (`~/.cache/p4net/compiler/`) is
   written under the invoking user's home. Do not share the cache
   across users — it is keyed by source content hash but does not
