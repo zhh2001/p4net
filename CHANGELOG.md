@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-11-29
+
+### Added
+
+- `p4net --external-controller` and `Network(topology, external_controller=True)` start BMv2 without a forwarding pipeline. Your controller connects over loopback, takes primary control through P4Runtime arbitration, and installs the pipeline. In this mode, `switches` also displays each device ID.
+
+### Changed
+
+- The README explains how P4Net starts a complete P4 experiment and what a Mininet setup needs to do separately.
+
+### Python compatibility
+
+- `P4Switch.p4_src` can be `None` for a switch managed by an external controller. If your code reads topology definitions in either mode, check for `None` before using the value as a path. JSON snapshots store an omitted source as `null`.
+
 ## [1.11.2] - 2026-11-29
 
 ### Fixed

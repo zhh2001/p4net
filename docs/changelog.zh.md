@@ -4,6 +4,12 @@ description: p4net 的各版本变更与升级说明，以及完整英文版本�
 
 # 变更日志
 
+## 1.12.0 · 2026-11-29
+
+- 用 `p4net --external-controller` 或 `Network(topology, external_controller=True)` 启动时，BMv2 不会预装转发流水线。外部控制器通过回环地址连接，经 P4Runtime 仲裁取得主控权后下发流水线。此模式下，`switches` 也会显示设备 ID。详见[外部控制器指南](cli.md#使用外部控制器)。
+- README 补充了 P4Net 与 Mininet 搭建 P4 实验时的步骤对比。
+- 使用外部控制器时可以省略交换机的 P4 源码。如果 Python 代码会读取两种模式的拓扑，请先判断 `P4Switch.p4_src` 是否为 `None`，再将它用作路径。省略的源码在 JSON 快照中记为 `null`。
+
 ## 1.11.2 · 2026-11-29
 
 - benchmark 可以从解压后的源码包运行。缺少 Git 元数据时，报告中的提交号和工作区状态记为 `null`。

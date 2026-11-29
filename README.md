@@ -9,7 +9,7 @@
 
 P4Net is a Python framework for BMv2 and P4Runtime experiments on Linux.
 
-Status: 1.11.2, stable. Public APIs follow the [API stability rules](https://zhh2001.github.io/p4net/api-stability/). See the [changelog](https://zhh2001.github.io/p4net/changelog/) for new features, fixes and upgrade notes.
+Status: 1.12.0, stable. Public APIs follow the [API stability rules](https://zhh2001.github.io/p4net/api-stability/). See the [changelog](https://zhh2001.github.io/p4net/changelog/) for new features, fixes and upgrade notes.
 
 ## Why use P4Net
 
@@ -17,6 +17,7 @@ Status: 1.11.2, stable. Public APIs follow the [API stability rules](https://zhh
 
 In P4Net, define the topology in Python and point each switch at its P4 source. Once p4c and BMv2 are installed, `sudo p4net topology.py` compiles the programs, creates the links, starts the switches, and uses the built-in P4Runtime client to install each pipeline before opening the shell.
 
+- **Use your own P4Runtime controller.** Start BMv2 with `--external-controller`, then install pipelines and program the switches from your controller. See [Using an external controller](https://zhh2001.github.io/p4net/cli/#using-an-external-controller).
 - **Reuse one topology for debugging and automated tests.** Define hosts, links, and switches in Python. Put initial table entries in `setup(net)` and reuse that function with the same topology in a Python test.
 - **Debug hosts and switches in one shell.** Check connectivity, run host commands, and use P4Runtime to inspect or program tables, read counters, and handle PacketIn and PacketOut. See the [L3 forwarding example](https://zhh2001.github.io/p4net/examples/l3-forwarding/).
 - **Configure several switches concurrently.** Use `AsyncP4RuntimeClient` to send P4Runtime requests from one Python event loop. The [async example](https://zhh2001.github.io/p4net/examples/async-concurrent/) installs forwarding entries on a three-switch mesh.
@@ -26,7 +27,7 @@ In P4Net, define the topology in Python and point each switch at its P4 source. 
 
 - Linux kernel >= 5.4.
 - Python 3.10+.
-- `p4c`, BMv2's `simple_switch_grpc`, and the [Linux network tools](https://zhh2001.github.io/p4net/getting-started/installation/#required-external-tools) on `PATH`.
+- BMv2's `simple_switch_grpc` and the [Linux network tools](https://zhh2001.github.io/p4net/getting-started/installation/#required-external-tools) on `PATH`. Install `p4c` to compile P4 programs locally.
 - Root privileges to run a network, including creating network namespaces and configuring links.
 
 ## Installation
