@@ -37,7 +37,7 @@ from pytest_mock import MockerFixture
 from p4net import Network
 from p4net.cli import CommandDispatcher
 from p4net.compiler import P4Compiler
-from p4net.control import ConnectionError, P4RuntimeClient
+from p4net.control import AsyncP4RuntimeClient, ConnectionError, P4RuntimeClient
 from p4net.network import NetworkError, RunningHost, _cleanup
 from p4net.runtime import BMv2StartupError, LinkError
 from p4net.topo import Topology
@@ -211,6 +211,64 @@ def test_external_controller_installs_pipeline_and_forwards(tmp_path: Path) -> N
 
     assert not switch.is_running()
     assert {h1, h2}.isdisjoint(_list_netns())
+
+
+def test_default_action_controls_table_misses(tmp_path: Path) -> None:
+    suffix = _suffix()
+    h1, h2, s1 = f"a{suffix}", f"b{suffix}", f"s{suffix}"
+    mac1, mac2 = "00:00:00:00:00:01", "00:00:00:00:00:02"
+    topology = Topology()
+    topology.add_host(h1, ip="10.0.0.1/24", mac=mac1)
+    topology.add_host(h2, ip="10.0.0.2/24", mac=mac2)
+    with socket.socket() as grpc_socket, socket.socket() as thrift_socket:
+        grpc_socket.bind(("127.0.0.1", 0))
+        thrift_socket.bind(("127.0.0.1", 0))
+        topology.add_switch(
+            s1,
+            _SIMPLE_ROUTING,
+            grpc_port=grpc_socket.getsockname()[1],
+            thrift_port=thrift_socket.getsockname()[1],
+        )
+    topology.add_link(h1, s1, port_b=1)
+    topology.add_link(h2, s1, port_b=2)
+    table, action = "MyIngress.ipv4_lpm", "MyIngress.set_egress_port"
+    initial = ("NoAction", {})
+    forwarding = (action, {"port": b"\x02"})
+
+    with Network(topology, log_dir=tmp_path / "logs") as net:
+        _add_static_arp(net.host(h1), "10.0.0.2", mac2)
+        _add_static_arp(net.host(h2), "10.0.0.1", mac1)
+        switch = net.switch(s1)
+        client = switch.client
+        client.insert_table_entry(table, {"hdr.ipv4.dstAddr": "10.0.0.1/32"}, action, {"port": 1})
+        routes = client.list_table_entries(table)
+
+        assert client.get_default_action(table) == initial
+        assert not net.ping(h1, h2, timeout=1)
+        client.set_default_action(table, action, {"port": 2})
+        assert client.get_default_action(table) == forwarding
+        assert client.list_table_entries(table) == routes
+        assert net.ping(h1, h2)
+        client.reset_default_action(table)
+        assert client.get_default_action(table) == initial
+
+        async def change_with_async_client() -> None:
+            async with AsyncP4RuntimeClient(
+                ("127.0.0.1", switch.bmv2.grpc_port),
+                device_id=client.device_id,
+                election_id=(client.election_id[0] + 1, 0),
+                info_index=client.index,
+            ) as controller:
+                assert await controller.get_default_action(table) == initial
+                await controller.set_default_action(table, action, {"port": 2})
+                assert await controller.get_default_action(table) == forwarding
+                assert await asyncio.to_thread(net.ping, h1, h2)
+                await controller.reset_default_action(table)
+                assert await controller.get_default_action(table) == initial
+
+        asyncio.run(change_with_async_client())
+        assert client.list_table_entries(table) == routes
+        assert not net.ping(h1, h2, timeout=1)
 
 
 # ---------------------------------------------------------------------------

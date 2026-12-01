@@ -355,6 +355,54 @@ class P4InfoIndex:
             ap.value = canonicalize(encode_value(params[p.name], int(p.bitwidth)))  # type: ignore[arg-type]
         return action_proto
 
+    def _decode_action(self, action: Any) -> tuple[str, dict[str, bytes]]:
+        name = self.action_name(int(action.action_id))
+        names_by_id = {
+            int(param.id): str(param.name) for param in self._actions_by_name[name].params
+        }
+        params = {
+            names_by_id[int(param.param_id)]: bytes(param.value)
+            for param in action.params
+            if int(param.param_id) in names_by_id
+        }
+        return name, params
+
+    def _default_table_entry(self, table: str, *, writable: bool = False) -> Any:
+        table_id = self.table_id(table)
+        definition = self._tables_by_name[table]
+        if writable:
+            if definition.const_default_action_id:
+                raise P4RuntimeError(f"table {table!r} has a constant default action")
+            if definition.implementation_id:
+                raise P4RuntimeError(f"table {table!r} has an indirect implementation")
+        return _import_p4runtime().TableEntry(table_id=table_id, is_default_action=True)
+
+    def _encode_default_entry(
+        self, table: str, action: str, params: Mapping[str, object] | None
+    ) -> Any:
+        entry = self._default_table_entry(table, writable=True)
+        encoded = self.encode_action(action, params)
+        scope = _import_p4info().ActionRef
+        if not any(
+            ref.id == encoded.action_id
+            and ref.scope in (scope.TABLE_AND_DEFAULT, scope.DEFAULT_ONLY)
+            for ref in self._tables_by_name[table].action_refs
+        ):
+            raise EncodingError(f"action {action!r} is not allowed as the default for {table!r}")
+        entry.action.action.CopyFrom(encoded)
+        return entry
+
+    def _decode_default_action(
+        self, table: str, entries: list[Any]
+    ) -> tuple[str, dict[str, bytes]]:
+        table_id = self.table_id(table)
+        matches = [
+            entry for entry in entries if entry.table_id == table_id and entry.is_default_action
+        ]
+        if len(matches) != 1 or not matches[0].action.HasField("action"):
+            raise P4RuntimeError(f"expected one default action for table {table!r}")
+        return self._decode_action(matches[0].action.action)
+
     # Controller packet metadata -----------------------------------------
 
     def packet_in_metadata_schema(self) -> list[tuple[str, int]]:

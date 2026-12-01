@@ -110,6 +110,21 @@ Use `set_pipeline_config(action="COMMIT")` or `await push_pipeline(action="COMMI
 
 The switch can apply a pipeline change even if the client times out. Both clients clear their cached P4Info when they cannot confirm the result of a dispatched change. Reconnect to restore the index, or use `get_pipeline_config()` on the sync client. `VERIFY` and explicit rejections of a change keep the current index.
 
+## Table default actions
+
+The default action runs when a packet misses every entry in a table. Both clients can read the action from the switch with `get_default_action()`. It returns `(action_name, params)`, where `params` maps parameter names to P4Runtime bytes.
+
+For example, the following calls send IPv4 misses to port 2, read back the action, and restore the initial default from the P4 program.
+
+```python
+table = "MyIngress.ipv4_lpm"
+await client.set_default_action(table, "MyIngress.set_egress_port", {"port": 2})
+action, params = await client.get_default_action(table)
+await client.reset_default_action(table)
+```
+
+Call the same methods directly on the sync client. Use table and action names from P4Info and pass parameters in the same format as `insert_table_entry()`. Set and reset apply to mutable defaults on direct match tables. A constant default action can be read. Setting or resetting it raises `P4RuntimeError`.
+
 ## Concurrent operations and PacketIn
 
 For multiple connected primary clients, table writes can run concurrently:
@@ -186,7 +201,7 @@ Cancellation and timeout results depend on the operation. The timeout column ref
 | `connect()` | `asyncio.CancelledError`. Cancelling the first call also cleans up the shared attempt. | An arbitration or P4Info readback timeout raises `ConnectionError` for the shared attempt |
 | `push_pipeline()`, table writes | `AsyncOperationCancelledError` | `asyncio.TimeoutError` |
 | Iterating `list_table_entries()` | `asyncio.CancelledError` | `P4RuntimeError`, caused by RPC status `DEADLINE_EXCEEDED` |
-| `read_counter()` | `AsyncOperationCancelledError` | `P4RuntimeError`, caused by RPC status `DEADLINE_EXCEEDED` |
+| `get_default_action()`, `read_counter()` | `AsyncOperationCancelledError` | `P4RuntimeError`, caused by RPC status `DEADLINE_EXCEEDED` |
 | Register operations, `expect_packet_in()` | `AsyncOperationCancelledError` | `P4RuntimeError` |
 
 An outer `asyncio.wait_for()` cancels the operation it is awaiting, so its final exception also depends on that operation's cancellation handling.

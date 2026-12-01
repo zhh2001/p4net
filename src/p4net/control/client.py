@@ -812,6 +812,60 @@ class P4RuntimeClient:
             timeout=timeout,
         )
 
+    def set_default_action(
+        self,
+        table: str,
+        action: str,
+        params: Mapping[str, object] | None = None,
+        *,
+        timeout: float = 5.0,
+    ) -> None:
+        """Set the action executed on a miss in a direct match table.
+
+        Use fully qualified table and action names. Action parameters use
+        the same names and value formats as ``insert_table_entry()``.
+        A constant default action raises ``P4RuntimeError``.
+        """
+        stub, index = self._indexed_context()
+        entry = index._encode_default_entry(table, action, params)
+        self._write_table_entry(stub, index, entry, "MODIFY", timeout=timeout)
+
+    def get_default_action(
+        self, table: str, *, timeout: float = 5.0
+    ) -> tuple[str, dict[str, bytes]]:
+        """Read the current default action as ``(action_name, params)``.
+
+        The action name is fully qualified. Parameter values are the
+        P4Runtime bytes returned by the switch.
+        """
+        stub, index = self._indexed_context()
+        req = p4runtime_pb2.ReadRequest(device_id=self._device_id)
+        req.entities.add().table_entry.CopyFrom(index._default_table_entry(table))
+        entries: list[Any] = []
+        with self._indexed_operation(stub, index, operation="default action read"):
+            try:
+                for response in stub.Read(req, timeout=timeout):
+                    entries.extend(
+                        entity.table_entry
+                        for entity in response.entities
+                        if entity.HasField("table_entry")
+                    )
+            except grpc.RpcError as exc:
+                raise self._translate_rpc_error(exc) from exc
+            except ValueError:
+                with self._teardown_lock:
+                    self._require_same_connection(stub, operation="a default action read")
+                raise
+            with self._teardown_lock:
+                self._require_same_indexed_context(stub, index, operation="default action read")
+            return index._decode_default_action(table, entries)
+
+    def reset_default_action(self, table: str, *, timeout: float = 5.0) -> None:
+        """Restore the initial default entry defined by the P4 program."""
+        stub, index = self._indexed_context()
+        entry = index._default_table_entry(table, writable=True)
+        self._write_table_entry(stub, index, entry, "MODIFY", timeout=timeout)
+
     def _write_entry(
         self,
         table: str,
@@ -848,19 +902,7 @@ class P4RuntimeClient:
         if priority is not None:
             entry.priority = priority
 
-        update = p4runtime_pb2.Update()
-        update.type = p4runtime_pb2.Update.Type.Value(update_type)
-        update.entity.table_entry.CopyFrom(entry)
-
-        req = p4runtime_pb2.WriteRequest()
-        req.device_id = self._device_id
-        if self._role_name:
-            req.role = self._role_name
-        req.election_id.high = self._election_id_high
-        req.election_id.low = self._election_id_low
-        req.updates.add().CopyFrom(update)
-
-        self._write_indexed_request(stub, index, req, timeout=timeout, operation="table write")
+        self._write_table_entry(stub, index, entry, update_type, timeout=timeout)
         logger.debug(
             "P4Runtime %s table_entry table=%s match=%s action=%s",
             update_type,
@@ -868,6 +910,21 @@ class P4RuntimeClient:
             dict(match),
             action,
         )
+
+    def _write_table_entry(
+        self, stub: Any, index: P4InfoIndex, entry: Any, update_type: str, *, timeout: float
+    ) -> None:
+        req = p4runtime_pb2.WriteRequest()
+        req.device_id = self._device_id
+        if self._role_name:
+            req.role = self._role_name
+        req.election_id.high = self._election_id_high
+        req.election_id.low = self._election_id_low
+        update = req.updates.add()
+        update.type = p4runtime_pb2.Update.Type.Value(update_type)
+        update.entity.table_entry.CopyFrom(entry)
+
+        self._write_indexed_request(stub, index, req, timeout=timeout, operation="table write")
 
     def _indexed_context(self) -> tuple[Any, P4InfoIndex]:
         with self._teardown_lock:
@@ -1023,16 +1080,7 @@ class P4RuntimeClient:
         action_name: str | None = None
         params: dict[str, bytes] = {}
         if entry.HasField("action") and entry.action.HasField("action"):
-            a = entry.action.action
-            action_name = index.action_name(int(a.action_id))
-            for action_msg in index.raw.actions:
-                if action_msg.preamble.id == a.action_id:
-                    params_by_id = {int(p.id): p for p in action_msg.params}
-                    for ap in a.params:
-                        p = params_by_id.get(int(ap.param_id))
-                        if p is not None:
-                            params[p.name] = bytes(ap.value)
-                    break
+            action_name, params = index._decode_action(entry.action.action)
         return {
             "table": table_name,
             "match": match,

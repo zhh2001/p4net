@@ -728,6 +728,68 @@ class AsyncP4RuntimeClient:
         """
         await self._write_entry(table, match, None, None, priority, "DELETE", timeout)
 
+    async def set_default_action(
+        self,
+        table: str,
+        action: str,
+        params: Mapping[str, object] | None = None,
+        *,
+        timeout: float = 5.0,
+    ) -> None:
+        """Set the action executed on a miss in a direct match table.
+
+        Use fully qualified table and action names. Action parameters use
+        the same names and value formats as ``insert_table_entry()``.
+        A constant default action raises ``P4RuntimeError``.
+        """
+        self._require_connected_with_index()
+        stub, idx = self._stub, self.info_index
+        entry = idx._encode_default_entry(table, action, params)
+        await self._write_table_entry(stub, idx, table, entry, "MODIFY", timeout)
+
+    async def get_default_action(
+        self, table: str, *, timeout: float = 5.0
+    ) -> tuple[str, dict[str, bytes]]:
+        """Read the current default action as ``(action_name, params)``.
+
+        The action name is fully qualified. Parameter values are the
+        P4Runtime bytes returned by the switch.
+        """
+        self._require_connected_with_index()
+        stub, idx = self._stub, self.info_index
+        req = p4runtime_pb2.ReadRequest(device_id=self._device_id)
+        req.entities.add().table_entry.CopyFrom(idx._default_table_entry(table))
+        entries: list[Any] = []
+        operation = "default action read"
+        try:
+            async with (
+                self._indexed_operation(
+                    partial(self._require_same_indexed_context, stub, idx, operation=operation)
+                ),
+                contextlib.aclosing(
+                    self._read_responses(
+                        stub, req, timeout=timeout, operation=f"during a {operation}"
+                    )
+                ) as responses,
+            ):
+                async for response in responses:
+                    entries.extend(
+                        entity.table_entry
+                        for entity in response.entities
+                        if entity.HasField("table_entry")
+                    )
+                self._require_same_indexed_context(stub, idx, operation=operation)
+                return idx._decode_default_action(table, entries)
+        except asyncio.CancelledError as exc:
+            raise AsyncOperationCancelledError("get_default_action cancelled") from exc
+
+    async def reset_default_action(self, table: str, *, timeout: float = 5.0) -> None:
+        """Restore the initial default entry defined by the P4 program."""
+        self._require_connected_with_index()
+        stub, idx = self._stub, self.info_index
+        entry = idx._default_table_entry(table, writable=True)
+        await self._write_table_entry(stub, idx, table, entry, "MODIFY", timeout)
+
     async def _write_entry(
         self,
         table: str,
@@ -763,14 +825,18 @@ class AsyncP4RuntimeClient:
             entry.action.action.CopyFrom(idx.encode_action(action, params))
         if priority is not None:
             entry.priority = priority
-        upd = p4runtime_pb2.Update()
-        upd.type = p4runtime_pb2.Update.Type.Value(update_type)
-        upd.entity.table_entry.CopyFrom(entry)
+        await self._write_table_entry(stub, idx, table, entry, update_type, timeout)
+
+    async def _write_table_entry(
+        self, stub: Any, idx: P4InfoIndex, table: str, entry: Any, update_type: str, timeout: float
+    ) -> None:
         req = p4runtime_pb2.WriteRequest()
         req.device_id = self._device_id
         req.election_id.high = self._election_id[0]  # type: ignore[index]
         req.election_id.low = self._election_id[1]  # type: ignore[index]
-        req.updates.add().CopyFrom(upd)
+        update = req.updates.add()
+        update.type = p4runtime_pb2.Update.Type.Value(update_type)
+        update.entity.table_entry.CopyFrom(entry)
 
         async def write() -> Any:
             async with self._indexed_operation(
@@ -973,16 +1039,7 @@ class AsyncP4RuntimeClient:
         action_name: str | None = None
         params: dict[str, bytes] = {}
         if entry.HasField("action") and entry.action.HasField("action"):
-            a = entry.action.action
-            action_name = idx.action_name(int(a.action_id))
-            for am in idx.raw.actions:
-                if am.preamble.id == a.action_id:
-                    params_by_id = {int(p.id): p for p in am.params}
-                    for ap in a.params:
-                        p = params_by_id.get(int(ap.param_id))
-                        if p is not None:
-                            params[p.name] = bytes(ap.value)
-                    break
+            action_name, params = idx._decode_action(entry.action.action)
         return {
             "table": table_name,
             "match": match,

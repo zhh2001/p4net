@@ -110,6 +110,21 @@ StreamChannel 结束或报错后，客户端会清除连接和主控状态并关
 
 即使客户端等待超时，交换机也可能已经应用流水线变更。变更请求发出后，如果无法确认结果，客户端会清除缓存的 P4Info。重连可以恢复索引，同步客户端也可以直接调用 `get_pipeline_config()` 回读。`VERIFY` 或交换机明确拒绝变更时，客户端会保留当前索引。
 
+## 表的默认动作
+
+报文查表未命中时，交换机执行该表的默认动作。同步和异步客户端都可以用 `get_default_action()` 从交换机读取当前动作。方法返回 `(action_name, params)`，其中 `params` 的键是参数名，值是 P4Runtime 字节串。
+
+下面的代码把未命中的 IPv4 报文转发到端口 2，读回动作，再恢复 P4 程序定义的初始默认动作。
+
+```python
+table = "MyIngress.ipv4_lpm"
+await client.set_default_action(table, "MyIngress.set_egress_port", {"port": 2})
+action, params = await client.get_default_action(table)
+await client.reset_default_action(table)
+```
+
+同步客户端直接调用同名方法。表名和动作名取自 P4Info，参数格式与 `insert_table_entry()` 一致。设置和恢复适用于直接匹配表的可变默认动作。用 `const default_action` 定义的动作可以读取，设置或恢复时会抛出 `P4RuntimeError`。
+
 ## 并发操作与 PacketIn
 
 对已连接且拥有主控权的多个客户端，可并发下发表项：
@@ -186,7 +201,7 @@ RPC 错误会转换成 p4net 异常，原始 `grpc.aio.AioRpcError` 保留在 `_
 | `connect()` | `asyncio.CancelledError`。取消发起连接的调用时也会清理共享的连接尝试。 | 仲裁或 P4Info 回读超时后，共用该次连接尝试的调用均收到 `ConnectionError` |
 | `push_pipeline()`、表项写入 | `AsyncOperationCancelledError` | `asyncio.TimeoutError` |
 | `list_table_entries()` 的迭代 | `asyncio.CancelledError` | `P4RuntimeError`，原始 RPC 状态为 `DEADLINE_EXCEEDED` |
-| `read_counter()` | `AsyncOperationCancelledError` | `P4RuntimeError`，原始 RPC 状态为 `DEADLINE_EXCEEDED` |
+| `get_default_action()`、`read_counter()` | `AsyncOperationCancelledError` | `P4RuntimeError`，原始 RPC 状态为 `DEADLINE_EXCEEDED` |
 | 寄存器操作、`expect_packet_in()` | `AsyncOperationCancelledError` | `P4RuntimeError` |
 
 外层 `asyncio.wait_for()` 会取消正在等待的操作，其最终异常也受该操作的取消处理影响。

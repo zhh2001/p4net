@@ -1657,6 +1657,63 @@ def test_modify_table_entry_uses_modify_update(
         client.disconnect()
 
 
+def test_default_action_rpc_uses_the_default_entry_key(
+    connected_client: tuple[P4RuntimeClient, dict[str, Any], Path, Path],
+) -> None:
+    client = _push_pipeline(connected_client)
+    stub = connected_client[1]["stub"]
+    table = "MyIngress.ternary_acl"
+    action = "NoAction"
+    table_id = client.index.table_id(table)
+    response = p4runtime_pb2.ReadResponse()
+    ordinary = response.entities.add().table_entry
+    ordinary.table_id = table_id
+    ordinary.priority = 1
+    default = response.entities.add().table_entry
+    default.table_id = table_id
+    default.is_default_action = True
+    default.action.action.action_id = client.index.action_id(action)
+    stub.Read.return_value = iter([response])
+    try:
+        client.set_default_action(table, action, timeout=1.5)
+        req = stub.Write.call_args.args[0]
+        (update,) = req.updates
+        assert update.type == p4runtime_pb2.Update.MODIFY
+        entry = update.entity.table_entry
+        assert entry == default
+        assert stub.Write.call_args.kwargs["timeout"] == 1.5
+
+        assert client.get_default_action(table, timeout=2.5) == (action, {})
+        read = stub.Read.call_args.args[0].entities[0].table_entry
+        assert read == p4runtime_pb2.TableEntry(table_id=table_id, is_default_action=True)
+        assert stub.Read.call_args.kwargs["timeout"] == 2.5
+
+        client.reset_default_action(table)
+        (update,) = stub.Write.call_args.args[0].updates
+        assert update.type == p4runtime_pb2.Update.MODIFY
+        assert update.entity.table_entry == read
+
+        default.is_default_action = False
+        stub.Read.return_value = iter([response])
+        with pytest.raises(P4RuntimeError, match="expected one default action"):
+            client.get_default_action(table)
+    finally:
+        client.disconnect()
+
+
+def test_default_action_rejects_an_action_with_table_only_scope(
+    connected_client: tuple[P4RuntimeClient, dict[str, Any], Path, Path],
+) -> None:
+    client = _push_pipeline(connected_client)
+    client.index.raw.tables[0].action_refs[0].scope = p4info_pb2.ActionRef.TABLE_ONLY
+    try:
+        with pytest.raises(EncodingError, match="not allowed as the default"):
+            client.set_default_action("MyIngress.ipv4_lpm", "NoAction")
+        connected_client[1]["stub"].Write.assert_not_called()
+    finally:
+        client.disconnect()
+
+
 def test_delete_table_entry_uses_delete_update(
     connected_client: tuple[P4RuntimeClient, dict[str, Any], Path, Path],
 ) -> None:

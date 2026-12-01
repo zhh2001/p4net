@@ -36,12 +36,6 @@ _FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "p4"
 _SIMPLE_ROUTING = _FIXTURES / "simple_routing.p4"
 
 
-def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
-
-
 @pytest.fixture(scope="session")
 def compiled_artifacts(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     cache = tmp_path_factory.mktemp("p4rt-compiler-cache")
@@ -52,8 +46,11 @@ def compiled_artifacts(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Pa
 
 @pytest.fixture
 def bmv2(compiled_artifacts: dict[str, Path], tmp_path: Path) -> Iterator[BMv2Switch]:
-    grpc_port = _free_port()
-    thrift_port = _free_port()
+    with socket.socket() as grpc_socket, socket.socket() as thrift_socket:
+        grpc_socket.bind(("127.0.0.1", 0))
+        thrift_socket.bind(("127.0.0.1", 0))
+        grpc_port = grpc_socket.getsockname()[1]
+        thrift_port = thrift_socket.getsockname()[1]
     sw = BMv2Switch(
         "s_p4rt",
         device_id=0,
@@ -108,6 +105,28 @@ def test_connect_and_set_get_pipeline(
         assert len(bmv2_data) > 0
     finally:
         c.disconnect()
+
+
+def test_reading_a_constant_default_action_and_rejecting_changes(
+    client: P4RuntimeClient, tmp_path: Path
+) -> None:
+    table = "MyIngress.ipv4_lpm"
+    source = tmp_path / "constant_default.p4"
+    source.write_text(
+        _SIMPLE_ROUTING.read_text().replace(
+            "default_action = NoAction();", "const default_action = NoAction();"
+        )
+    )
+    artifacts = P4Compiler(cache_dir=tmp_path / "cache").compile(source)
+    client.set_pipeline_config(bmv2_json=artifacts.bmv2_json, p4info=artifacts.p4info)
+
+    assert client.get_default_action(table) == ("NoAction", {})
+    with pytest.raises(P4RuntimeError, match="constant default action") as rejected:
+        client.set_default_action(table, "MyIngress.drop")
+    assert type(rejected.value) is P4RuntimeError
+    with pytest.raises(P4RuntimeError, match="constant default action"):
+        client.reset_default_action(table)
+    assert client.get_default_action(table) == ("NoAction", {})
 
 
 def test_stream_end_clears_state_and_allows_reconnect(

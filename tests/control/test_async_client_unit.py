@@ -2987,8 +2987,13 @@ async def test_read_counter_keeps_its_connection_and_p4info(
         await client.disconnect()
 
 
-async def test_cancelling_counter_read_ends_unfinished_rpc(patched_aio: dict[str, Any]) -> None:
-    client = await _connect(patched_aio, info_index=P4InfoIndex(_counter_p4info()))
+@pytest.mark.parametrize("method", ["read_counter", "get_default_action"])
+async def test_cancelling_finite_read_ends_unfinished_rpc(
+    patched_aio: dict[str, Any], method: str
+) -> None:
+    info = _make_p4info_index().raw
+    info.counters.add().CopyFrom(_counter_p4info().counters[0])
+    client = await _connect(patched_aio, info_index=P4InfoIndex(info))
     waiting = asyncio.Event()
 
     async def responses() -> AsyncIterator[Any]:
@@ -3000,11 +3005,14 @@ async def test_cancelling_counter_read_ends_unfinished_rpc(patched_aio: dict[str
     call.__aiter__.side_effect = responses
     call.done.return_value = False
     patched_aio["stub"].Read.return_value = call
-    pending = asyncio.create_task(client.read_counter("MyIngress.pkts"))
+    if method == "read_counter":
+        pending = asyncio.create_task(client.read_counter("MyIngress.pkts"))
+    else:
+        pending = asyncio.create_task(client.get_default_action("MyIngress.ipv4_lpm"))
     try:
         await asyncio.wait_for(waiting.wait(), timeout=1.0)
         pending.cancel()
-        with pytest.raises(AsyncOperationCancelledError, match="read_counter cancelled"):
+        with pytest.raises(AsyncOperationCancelledError, match=f"{method} cancelled"):
             await pending
         call.cancel.assert_called_once()
         assert client.is_connected
