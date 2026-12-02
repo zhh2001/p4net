@@ -13,7 +13,7 @@ from p4.config.v1 import p4info_pb2
 import p4net.control  # ensures protobuf python-impl env var is set  # noqa: F401
 from p4net.cli import CommandDispatcher
 from p4net.cli.exceptions import CLIUsageError
-from p4net.control import P4InfoIndex, P4RuntimeClient
+from p4net.control import P4InfoIndex, P4RuntimeClient, P4RuntimeError
 from p4net.network import Network
 
 
@@ -84,7 +84,9 @@ def test_switch_log_no_args(network: MagicMock) -> None:
         d.dispatch("s1 log extra")
 
 
-@pytest.mark.parametrize("command", ["table list", "counter c", "mcast list", "packet listen"])
+@pytest.mark.parametrize(
+    "command", ["table list", "table default show t", "counter c", "mcast list", "packet listen"]
+)
 def test_external_controller_switch_commands_require_managed_client(
     network: MagicMock, command: str
 ) -> None:
@@ -584,6 +586,80 @@ def test_table_clear(network: MagicMock) -> None:
     d = CommandDispatcher(network)
     out = d.dispatch("s1 table clear MyIngress.ipv4_lpm")
     assert out == "cleared 3 entries"
+
+
+# ---------------------------------------------------------------------------
+# Table default actions
+# ---------------------------------------------------------------------------
+
+
+def test_table_default_show_renders_the_action_parameters(network: MagicMock) -> None:
+    client = network.switches["s1"].client
+    client.get_default_action.return_value = ("MyIngress.set_egress_port", {"port": b"\x02"})
+
+    out = CommandDispatcher(network, color=False).dispatch(
+        "s1 table default show MyIngress.ipv4_lpm"
+    )
+
+    client.get_default_action.assert_called_once_with("MyIngress.ipv4_lpm")
+    assert out == (
+        "MyIngress.ipv4_lpm (default action)\n"
+        "  action:   MyIngress.set_egress_port\n"
+        "  params:   port=2"
+    )
+
+
+@pytest.mark.parametrize(
+    ("command", "method", "args"),
+    [
+        ("set t action: NoAction", "set_default_action", ("t", "NoAction", None)),
+        (
+            "set t action: MyIngress.set_egress_port params: port=0x2",
+            "set_default_action",
+            ("t", "MyIngress.set_egress_port", {"port": "0x2"}),
+        ),
+        ("reset t", "reset_default_action", ("t",)),
+    ],
+)
+def test_table_default_writes_use_the_public_client_api(
+    network: MagicMock, command: str, method: str, args: tuple[object, ...]
+) -> None:
+    d = CommandDispatcher(network)
+
+    assert d.dispatch(f"s1 table default {command}") == "ok"
+    getattr(network.switches["s1"].client, method).assert_called_once_with(*args)
+
+
+@pytest.mark.parametrize(
+    ("command", "message"),
+    [
+        ("", "missing sub-verb"),
+        ("unknown t", "unknown sub-verb"),
+        ("show", "requires exactly one table name"),
+        ("reset t extra", "requires exactly one table name"),
+        ("set", "missing table name"),
+        ("set t params: port=2", "'action:' section is required"),
+        ("set t action: first second", "'action:' must be a single token"),
+        ("set t action: NoAction match: x=1", "unknown section marker 'match:'"),
+        ("set t action: NoAction priority: 1", "unknown section marker 'priority:'"),
+    ],
+)
+def test_table_default_rejects_bad_syntax_before_calling_client(
+    network: MagicMock, command: str, message: str
+) -> None:
+    with pytest.raises(CLIUsageError, match=message):
+        CommandDispatcher(network).dispatch(f"s1 table default {command}")
+    assert not network.switches["s1"].client.mock_calls
+
+
+def test_table_default_displays_write_errors(network: MagicMock) -> None:
+    network.switches["s1"].client.reset_default_action.side_effect = P4RuntimeError(
+        "table 't' has a constant default action"
+    )
+
+    assert CommandDispatcher(network).dispatch("s1 table default reset t") == (
+        "error: P4RuntimeError: table 't' has a constant default action"
+    )
 
 
 # ---------------------------------------------------------------------------

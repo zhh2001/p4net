@@ -295,7 +295,26 @@ ok
 
 ### `<switch> table clear <table>`
 
-删除表中所有表项，返回 `cleared N entries`。
+删除表中的匹配表项，返回 `cleared N entries`。
+
+### `<switch> table default`
+
+`show <table>` 读取当前默认动作及其参数。`set <table> action: <name>` 设置查表未命中时执行的动作。动作带参数时，用与 `table add` 相同的 `params:` 语法传入 `key=value`。`reset <table>` 恢复 P4 程序定义的初始动作。
+
+```text
+p4net> s1 table default set MyIngress.ipv4_lpm action: MyIngress.set_egress_port params: port=2
+ok
+
+p4net> s1 table default show MyIngress.ipv4_lpm
+MyIngress.ipv4_lpm (default action)
+  action:   MyIngress.set_egress_port
+  params:   port=2
+
+p4net> s1 table default reset MyIngress.ipv4_lpm
+ok
+```
+
+设置和恢复适用于直接匹配表的可变默认动作。Python 调用方式见[表的默认动作](async-client.md#表的默认动作)。
 
 ### `<switch> counter <name> [<index> | --all | --nonzero]`
 

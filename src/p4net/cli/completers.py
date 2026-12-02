@@ -24,25 +24,28 @@ def build_network_completer(dispatcher: CommandDispatcher) -> NestedCompleter:
     host_subs = _host_subcommands_for(dispatcher)
     for name in dispatcher.host_names:
         nested[name] = dict.fromkeys(host_subs, None)
-    # Switch commands.
-    switch_subs = sorted(dispatcher.switch_command_names)
+    topics = _help_topic_tree(dispatcher)
+    switch_subs: _TopicTree = {verb: {} for verb in sorted(dispatcher.switch_command_names)}
+    if "table" in switch_subs:
+        switch_subs["table"] = topics["<switch>"]["table"]
+    switch_completer = NestedCompleter.from_nested_dict(switch_subs)
     for name in dispatcher.switch_names:
-        nested[name] = dict.fromkeys(switch_subs, None)
-    nested["help"] = _help_completer(dispatcher)
+        nested[name] = switch_completer
+    for name in [*dispatcher.host_names, *dispatcher.switch_names]:
+        prefix = dispatcher._node_help_prefix(name)
+        if prefix is not None and prefix in topics:
+            topics.setdefault(name, topics[prefix])
+    nested["help"] = NestedCompleter.from_nested_dict(topics)
     return NestedCompleter.from_nested_dict(nested)
 
 
-def _help_completer(dispatcher: CommandDispatcher) -> NestedCompleter:
+def _help_topic_tree(dispatcher: CommandDispatcher) -> _TopicTree:
     topics: _TopicTree = {}
     for topic in dispatcher._available_help_topics():
         branch = topics
         for word in topic.split():
             branch = branch.setdefault(word, {})
-    for name in [*dispatcher.host_names, *dispatcher.switch_names]:
-        prefix = dispatcher._node_help_prefix(name)
-        if prefix is not None and prefix in topics:
-            topics.setdefault(name, topics[prefix])
-    return NestedCompleter.from_nested_dict(topics)
+    return topics
 
 
 def _host_subcommands_for(dispatcher: CommandDispatcher) -> list[str]:

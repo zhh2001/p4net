@@ -117,8 +117,13 @@ def test_help_lists_every_command(two_host_network: MagicMock) -> None:
     assert "<host> ifconfig" in hosts
     assert "<switch> table add" in switches
     assert max(map(len, out.splitlines())) <= 60
-    listen, continuation = switches.splitlines()[-2:]
-    assert listen.index("Show PacketIns") == len(continuation) - len(continuation.lstrip())
+    lines = switches.splitlines()
+    listen = next(i for i, line in enumerate(lines) if "<switch> packet listen" in line)
+    default = next(line for line in lines if "<switch> table default show" in line)
+    description_column = lines[listen].index("Show PacketIns")
+    assert default.index("Show the current default") == description_column
+    assert lines[listen + 1 :]
+    assert all(len(line) - len(line.lstrip()) == description_column for line in lines[listen + 1 :])
 
 
 def test_help_for_specific_topic(two_host_network: MagicMock) -> None:
@@ -151,6 +156,8 @@ def test_help_keeps_long_usage_parameter_groups_together(two_host_network: Magic
         ("h1 ping", "<host> ping"),
         ("h2 ifconfig", "<host> ifconfig"),
         ("s1 table add", "<switch> table add"),
+        ("s1 table default", "<switch> table default"),
+        ("s1 table default set", "<switch> table default set"),
         ("s1 counter reset", "<switch> counter reset"),
     ],
 )

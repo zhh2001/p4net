@@ -45,12 +45,6 @@ def _suffix() -> str:
     return uuid.uuid4().hex[:6]
 
 
-def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
-
-
 def _add_static_arp(host: RunningHost, target_ip: str, target_mac: str) -> None:
     iface = next(iter(host.interfaces))
     host.exec(
@@ -85,12 +79,15 @@ def network(compiled: dict[str, Path], tmp_path: Path) -> Iterator[Network]:
     topo = Topology()
     topo.add_host(h1, ip="10.0.0.1/24", mac="00:00:00:00:00:01")
     topo.add_host(h2, ip="10.0.0.2/24", mac="00:00:00:00:00:02")
-    topo.add_switch(
-        s1,
-        p4_src=_SIMPLE_ROUTING,
-        grpc_port=_free_port(),
-        thrift_port=_free_port(),
-    )
+    with socket.socket() as grpc_socket, socket.socket() as thrift_socket:
+        grpc_socket.bind(("127.0.0.1", 0))
+        thrift_socket.bind(("127.0.0.1", 0))
+        topo.add_switch(
+            s1,
+            p4_src=_SIMPLE_ROUTING,
+            grpc_port=grpc_socket.getsockname()[1],
+            thrift_port=thrift_socket.getsockname()[1],
+        )
     topo.add_link(h1, s1, port_b=1)
     topo.add_link(h2, s1, port_b=2)
     net = Network(topo, log_dir=tmp_path / "logs")
@@ -176,6 +173,31 @@ def test_switch_table_list(network: Network) -> None:
     assert "MyIngress.ipv4_lpm" in out
     assert "lpm" in out
     assert "hdr.ipv4.dstAddr" in out
+
+
+def test_switch_table_default_controls_unmatched_traffic(network: Network) -> None:
+    h1, h2, s1 = _names(network)
+    d = CommandDispatcher(network, color=False)
+    table = "MyIngress.ipv4_lpm"
+    action = "MyIngress.set_egress_port"
+    show = f"{s1} table default show {table}"
+    dump = f"{s1} table dump {table}"
+
+    assert d.dispatch(f"{s1} table del {table} match: hdr.ipv4.dstAddr=10.0.0.2/32") == "ok"
+    routes = d.dispatch(dump)
+    initial = f"{table} (default action)\n  action:   NoAction"
+    assert d.dispatch(show) == initial
+    assert not network.ping(h1, h2, timeout=1)
+
+    assert d.dispatch(f"{s1} table default set {table} action: {action} params: port=2") == "ok"
+    assert d.dispatch(show) == f"{table} (default action)\n  action:   {action}\n  params:   port=2"
+    assert d.dispatch(dump) == routes
+    assert network.ping(h1, h2)
+
+    assert d.dispatch(f"{s1} table default reset {table}") == "ok"
+    assert d.dispatch(show) == initial
+    assert d.dispatch(dump) == routes
+    assert not network.ping(h1, h2, timeout=1)
 
 
 # ---------------------------------------------------------------------------

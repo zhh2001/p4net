@@ -79,9 +79,23 @@ def test_completer_suggests_help_topics() -> None:
     for query, expected in (
         ("help h1 pi", {"ping", "ping6"}),
         ("help s1 table a", {"add"}),
+        ("help s1 table default ", {"show", "set", "reset"}),
         ("help <switch> counter ", {"reset"}),
         ("help topology ", {"graph"}),
         ("help unknown ", set()),
+    ):
+        assert {item.text for item in completer.get_completions(Document(query), event)} == expected
+
+
+def test_completer_suggests_table_default_subcommands() -> None:
+    network = _network_with([], ["s1"])
+    completer = build_network_completer(CommandDispatcher(network))
+    event = CompleteEvent(completion_requested=True)
+
+    for query, expected in (
+        ("s1 table ", {"list", "dump", "add", "del", "clear", "default"}),
+        ("s1 table default ", {"show", "set", "reset"}),
+        ("s1 table default r", {"reset"}),
     ):
         assert {item.text for item in completer.get_completions(Document(query), event)} == expected
 
@@ -95,6 +109,7 @@ def test_external_controller_limits_switch_help_and_completion() -> None:
 
     for query in ("s1 ", "help s1 ", "help <switch> "):
         assert {item.text for item in completer.get_completions(Document(query), event)} == {"log"}
+    assert not list(completer.get_completions(Document("s1 table default "), event))
     overview = dispatcher.dispatch("help")
     assert "<switch> log" in overview
     assert "<switch> table" not in overview

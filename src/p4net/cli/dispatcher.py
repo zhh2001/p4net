@@ -116,6 +116,22 @@ _TOPIC_HELP: dict[str, tuple[str, str]] = {
         "Delete every entry from a table.",
         "<switch> table clear <table>",
     ),
+    "<switch> table default": (
+        "Show, set or reset a table's default action.",
+        "<switch> table default <show|set|reset> <table> [options]",
+    ),
+    "<switch> table default show": (
+        "Show the current default action and its parameters.",
+        "<switch> table default show <table>",
+    ),
+    "<switch> table default set": (
+        "Set the action used when no entry matches.",
+        "<switch> table default set <table> action: <name>\n    [params: <k>=<v>[,<k>=<v>...]]",
+    ),
+    "<switch> table default reset": (
+        "Restore the default action defined by the P4 program.",
+        "<switch> table default reset <table>",
+    ),
     "<switch> counter": (
         "Read a counter cell or list returned cells.",
         "<switch> counter <name> [<index> | --all | --nonzero]",
@@ -286,29 +302,33 @@ class CommandDispatcher:
         }
 
     def _help_overview(self) -> str:
-        groups: dict[str, tuple[str, list[str]]] = {
+        groups: dict[str, tuple[str, list[tuple[str, str]]]] = {
             "": ("General commands", []),
             "<host>": ("Host commands", []),
             "<switch>": ("Switch commands", []),
         }
         for topic, (desc, _) in self._available_help_topics().items():
             _, rows = groups.get(topic.partition(" ")[0], groups[""])
-            label = f"  {topic:<{_HELP_TOPIC_WIDTH}}  "
-            rows.append(
-                fill(
-                    desc,
-                    width=_HELP_WIDTH,
-                    initial_indent=label,
-                    subsequent_indent=" " * len(label),
-                    break_long_words=False,
-                    break_on_hyphens=False,
+            rows.append((topic, desc))
+        sections = []
+        for title, rows in groups.values():
+            if not rows:
+                continue
+            width = max(_HELP_TOPIC_WIDTH, max(len(topic) for topic, _ in rows))
+            lines = [bold(title, color=self._color)]
+            for topic, desc in rows:
+                label = f"  {topic:<{width}}  "
+                lines.append(
+                    fill(
+                        desc,
+                        width=_HELP_WIDTH,
+                        initial_indent=label,
+                        subsequent_indent=" " * len(label),
+                        break_long_words=False,
+                        break_on_hyphens=False,
+                    )
                 )
-            )
-        sections = [
-            "\n".join([bold(title, color=self._color), *rows])
-            for title, rows in groups.values()
-            if rows
-        ]
+            sections.append("\n".join(lines))
         return "\n\n".join(sections)
 
     def _node_help_prefix(self, name: str) -> str | None:
@@ -681,7 +701,9 @@ class CommandDispatcher:
 
     def _cmd_switch_table(self, switch_name: str, tokens: list[str]) -> str:
         if not tokens:
-            raise CLIUsageError(f"{switch_name} table: missing sub-verb (list/dump/add/del/clear)")
+            raise CLIUsageError(
+                f"{switch_name} table: missing sub-verb (list/dump/add/del/clear/default)"
+            )
         sub, rest = tokens[0], tokens[1:]
         sw = self._network.switch(switch_name)
         if sub == "list":
@@ -694,9 +716,11 @@ class CommandDispatcher:
             return self._table_del(sw, rest)
         if sub == "clear":
             return self._table_clear(sw, rest)
+        if sub == "default":
+            return self._table_default(sw, rest)
         raise CLIUsageError(
             f"{switch_name} table: unknown sub-verb {sub!r} "
-            f"(expected one of: list, dump, add, del, clear)"
+            f"(expected one of: list, dump, add, del, clear, default)"
         )
 
     def _table_list(self, switch: object, tokens: list[str]) -> str:
@@ -761,12 +785,7 @@ class CommandDispatcher:
         if "action" not in sections:
             raise CLIUsageError("table add: 'action:' section is required")
         match = _parse_kv_pairs(sections["match"])
-        action_tokens = sections["action"]
-        if len(action_tokens) != 1:
-            raise CLIUsageError(
-                f"table add: 'action:' must be a single token, got {action_tokens!r}"
-            )
-        action = action_tokens[0]
+        action = _parse_action_name(sections["action"], command="table add")
         params = _parse_kv_pairs(sections["params"]) if "params" in sections else None
         priority = _parse_priority(sections.get("priority"))
         kwargs: dict[str, object] = {}
@@ -813,6 +832,48 @@ class CommandDispatcher:
         except Exception as exc:
             return _CommandErrorOutput.from_exception(exc)
         return f"cleared {n} entries"
+
+    def _table_default(self, switch: RunningSwitch, tokens: list[str]) -> str:
+        if not tokens:
+            raise CLIUsageError("table default: missing sub-verb (show/set/reset)")
+        sub, *args = tokens
+        if sub not in {"show", "set", "reset"}:
+            raise CLIUsageError(
+                f"table default: unknown sub-verb {sub!r} (expected one of: show, set, reset)"
+            )
+        if sub == "set":
+            return self._table_default_set(switch, args)
+        if len(args) != 1:
+            raise CLIUsageError(f"table default {sub}: requires exactly one table name")
+        table = args[0]
+        try:
+            client = switch.client
+            if sub == "reset":
+                client.reset_default_action(table)
+                return "ok"
+            action, params = client.get_default_action(table)
+            lines = [bold(f"{table} (default action)", color=self._color), f"  action:   {action}"]
+            if params:
+                rendered_params = _render_action_params(client.index, action, params)
+                lines.extend(_format_table_fields("params", rendered_params))
+            return "\n".join(lines)
+        except Exception as exc:
+            return _CommandErrorOutput.from_exception(exc)
+
+    def _table_default_set(self, switch: RunningSwitch, tokens: list[str]) -> str:
+        if not tokens:
+            raise CLIUsageError("table default set: missing table name")
+        table, *options = tokens
+        sections = _parse_sections(options, allowed={"action", "params"})
+        if "action" not in sections:
+            raise CLIUsageError("table default set: 'action:' section is required")
+        action = _parse_action_name(sections["action"], command="table default set")
+        params = _parse_kv_pairs(sections["params"]) if "params" in sections else None
+        try:
+            switch.client.set_default_action(table, action, params)
+        except Exception as exc:
+            return _CommandErrorOutput.from_exception(exc)
+        return "ok"
 
     def _cmd_switch_counter(self, switch_name: str, tokens: list[str]) -> str:
         if not tokens:
@@ -1104,10 +1165,8 @@ def _render_action_params(
 ) -> dict[str, str]:
     """Decode raw action-param bytes into width-aware human strings.
 
-    The ``index`` argument MUST be the ``P4InfoIndex`` of the switch the
-    table-dump invocation is targeting; never a globally-cached or
-    first-found index. This is what allows multi-switch topologies where two
-    switches share an action name to render each switch's params correctly.
+    The index belongs to the target switch. Two switches can use the same
+    action name with different parameter widths.
 
     Falls back to ``repr(bytes)`` for any param whose width can't be looked up.
     """
@@ -1213,6 +1272,12 @@ def _parse_kv_pairs(tokens: list[str]) -> dict[str, str]:
     if not out:
         raise CLIUsageError("expected at least one key=value pair")
     return out
+
+
+def _parse_action_name(tokens: list[str], *, command: str) -> str:
+    if len(tokens) != 1:
+        raise CLIUsageError(f"{command}: 'action:' must be a single token, got {tokens!r}")
+    return tokens[0]
 
 
 def _parse_priority(tokens: list[str] | None) -> int | None:

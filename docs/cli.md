@@ -295,7 +295,26 @@ ok
 
 ### `<switch> table clear <table>`
 
-Delete all entries from the table and return `cleared N entries`.
+Delete the table's match entries and return `cleared N entries`.
+
+### `<switch> table default`
+
+Use `show <table>` to read the current default action and its parameters. `set <table> action: <name>` changes what the switch does when no entry matches. Add `params:` with the same `key=value` syntax as `table add` when the action takes parameters. `reset <table>` restores the initial action defined by the P4 program.
+
+```text
+p4net> s1 table default set MyIngress.ipv4_lpm action: MyIngress.set_egress_port params: port=2
+ok
+
+p4net> s1 table default show MyIngress.ipv4_lpm
+MyIngress.ipv4_lpm (default action)
+  action:   MyIngress.set_egress_port
+  params:   port=2
+
+p4net> s1 table default reset MyIngress.ipv4_lpm
+ok
+```
+
+Setting or resetting requires a mutable default action on a direct match table. See [table default actions](async-client.md#table-default-actions) for the corresponding Python calls.
 
 ### `<switch> counter <name> [<index> | --all | --nonzero]`
 
