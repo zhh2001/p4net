@@ -4,6 +4,11 @@ description: p4net 的各版本变更与升级说明，以及完整英文版本�
 
 # 变更日志
 
+## 1.13.0 · 2026-12-02
+
+- 同步和异步 P4Runtime 客户端均可在运行时配置查表未命中时执行的动作。用 `get_default_action()` 读取当前动作及参数，`set_default_action()` 设置动作，`reset_default_action()` 恢复 P4 程序定义的初始动作。详见[表的默认动作](async-client.md#表的默认动作)。
+- CLI 新增 `table default show`、`table default set` 和 `table default reset`，支持帮助和 Tab 子命令补全。
+
 ## 1.12.0 · 2026-11-29
 
 - 用 `p4net --external-controller` 或 `Network(topology, external_controller=True)` 启动时，BMv2 不会预装转发流水线。外部控制器通过回环地址连接，经 P4Runtime 仲裁取得主控权后下发流水线。此模式下，`switches` 也会显示设备 ID。详见[外部控制器指南](cli.md#使用外部控制器)。

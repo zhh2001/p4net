@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-02
+
+### Added
+
+- The sync and async P4Runtime clients can read and change the action used when no table entry matches. Use `get_default_action()` to read the current action and parameters, `set_default_action()` to change them, and `reset_default_action()` to restore the initial action defined by the P4 program.
+- The shell provides `table default show`, `table default set`, and `table default reset`, with help and Tab completion for the subcommands.
+
 ## [1.12.0] - 2026-11-29
 
 ### Added
