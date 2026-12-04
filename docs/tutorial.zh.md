@@ -8,7 +8,7 @@ description: 一个四主机两交换机的 p4net 教程，覆盖 IPv4 与 IPv6 
 
 先按[安装指南](getting-started/installation.md)配置外部工具和 p4net 命令行。
 
-## 我们要构建什么
+## 实验拓扑与目标
 
 ```
              +----+
@@ -419,7 +419,7 @@ p4net> topology graph /tmp/topo.dot format=dot
 /tmp/topo.dot
 ```
 
-## 接下来读什么
+## 延伸阅读
 
 - 九个可运行的拓扑及其启动命令见[示例目录](examples/index.md)。
 - [API 参考](api/network.md)记录了上文用到的每个类与函数。

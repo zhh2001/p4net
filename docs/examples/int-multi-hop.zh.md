@@ -39,7 +39,7 @@ packet (2 hop(s), final proto 0x0800): 10.0.0.1 -> 10.0.0.2
   latency_s1_to_s2 = -885us
 ```
 
-`hop 1` 对应 `s1`，`hop 2` 对应 `s2`。`ts` 来自各自交换机的 `ingress_global_timestamp`。`aligned` 是监听器估算的到达时刻，用 Unix 微秒表示。两个估算值之差显示在 `latency_s1_to_s2` 一行。关于上例中的负值，见[跨交换机时间戳对齐](#跨交换机时间戳对齐如何工作)。
+`hop 1` 对应 `s1`，`hop 2` 对应 `s2`。`ts` 来自各自交换机的 `ingress_global_timestamp`。`aligned` 是监听器估算的到达时刻，用 Unix 微秒表示。两个估算值之差显示在 `latency_s1_to_s2` 一行。关于上例中的负值，见[跨交换机时间戳对齐](#跨交换机时间戳对齐)。
 
 在本拓扑中，`s1` 从端口 2 发往 `s2`，`s2` 从端口 2 发往 `h2`。在这个发包速率下，`queue_depth` 通常为 0。
 
@@ -79,7 +79,7 @@ packet (2 hop(s), final proto 0x0800): 10.0.0.1 -> 10.0.0.2
 
 监听器从外层 EtherType 开始，每跳读取一个 14 字节的遥测头，并通过 `next_proto` 确定下一个报头的类型。
 
-## 跨交换机时间戳对齐如何工作
+## 跨交换机时间戳对齐
 
 每个 BMv2 进程在初始化时启动自己的微秒计数器。p4net 在启动进程前记录 `RunningSwitch.boot_timestamp_us`，单位为 Unix 微秒。监听器用这个值估算计数器的起点。参见 [BMv2 时间戳实现说明](https://github.com/p4lang/behavioral-model/blob/2bdd0b7b/docs/simple_switch.md#bmv2-timestamp-implementation-notes)。
 
