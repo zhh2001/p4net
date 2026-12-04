@@ -4,7 +4,7 @@ description: P4Net's design choices, package responsibilities, network lifecycle
 
 # Architecture
 
-P4Net describes topologies in Python and runs hosts and BMv2 switches on Linux. Six packages handle topology data, P4 compilation, system resources, control-plane operations, orchestration, and the CLI.
+P4Net describes topologies in Python and runs hosts and BMv2 switches on Linux. The code is organized into packages for topology definitions, P4 compilation, system resources, control-plane operations, orchestration, and the CLI.
 
 ## P4-native architecture
 
@@ -35,7 +35,7 @@ flowchart TB
 
 The arrows show the main calls between packages. `network` creates and releases runtime resources, then gives the CLI and user code access through running-node handles. The CLI also uses control-plane codecs to display field values. `control` communicates with the switch's P4Runtime server; it does not manage the BMv2 process. The packages also share the `P4NetError` base class from `runtime.exceptions`.
 
-## The six packages
+## Package organization
 
 ### `p4net.runtime`
 

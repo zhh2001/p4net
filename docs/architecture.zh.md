@@ -4,7 +4,7 @@ description: P4Net 的设计取舍、各包的职责、网络启停与资源回�
 
 # 架构
 
-P4Net 用 Python 描述拓扑，在 Linux 上运行主机和 BMv2 交换机。六个包分别负责拓扑描述、P4 编译、系统资源、控制面操作、网络编排和命令行交互。
+P4Net 用 Python 描述拓扑，在 Linux 上运行主机和 BMv2 交换机。各包负责拓扑描述、P4 编译、系统资源、控制面操作、网络编排和命令行交互。
 
 ## 原生 P4 架构
 
@@ -35,7 +35,7 @@ flowchart TB
 
 箭头表示包之间的主要调用关系。`network` 创建和释放运行资源，通过运行节点对象供 CLI 和用户代码访问。CLI 还使用控制面的编解码函数显示字段值。`control` 与交换机的 P4Runtime 服务通信，BMv2 进程由 `runtime` 管理。各包的异常还共用 `runtime.exceptions` 中的 `P4NetError` 基类。
 
-## 六个包
+## 模块组织
 
 ### `p4net.runtime`
 
