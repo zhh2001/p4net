@@ -9,6 +9,8 @@
 
 P4Net is a lightweight Python framework for building, running, and testing P4 networks on Linux.
 
+[English documentation](https://zhh2001.github.io/p4net/) | [中文文档](https://zhh2001.github.io/p4net/zh/)
+
 Status: 1.13.0, stable. Public APIs follow the [API stability rules](https://zhh2001.github.io/p4net/api-stability/). See the [changelog](https://zhh2001.github.io/p4net/changelog/) for new features, fixes and upgrade notes.
 
 ## Why use P4Net
@@ -34,7 +36,9 @@ Mininet's default CLI switch is Open vSwitch. Starting with Mininet alone, a BMv
 
 ## Installation
 
-Follow the [installation guide](https://zhh2001.github.io/p4net/getting-started/installation/) to set up p4c, BMv2 and the p4net CLI. For an editable checkout and development tools, see [Contributing](https://zhh2001.github.io/p4net/dev/contributing/).
+Follow the [installation guide](https://zhh2001.github.io/p4net/getting-started/installation/) to set up p4c, BMv2 and the p4net CLI.
+
+See [Contributing](https://zhh2001.github.io/p4net/dev/contributing/) to set up an editable checkout, install development tools, or build the documentation from [`docs/`](https://github.com/zhh2001/p4net/tree/main/docs).
 
 ## Quick Start
 
@@ -95,14 +99,6 @@ The script prints `{('h1', 'h2'): True, ('h2', 'h1'): True}` and stops the netwo
 - [`examples/int/`](https://github.com/zhh2001/p4net/tree/main/examples/int) adds a 14-byte in-band network telemetry (INT) header to forwarded IPv4 packets and decodes it at the receiving host.
 - [`examples/int_multi_hop/`](https://github.com/zhh2001/p4net/tree/main/examples/int_multi_hop) — two switches each add a telemetry header to forwarded IPv4 packets, and the listener decodes both.
 - [`examples/async_concurrent/`](https://github.com/zhh2001/p4net/tree/main/examples/async_concurrent) — three-switch mesh with IPv4 forwarding entries installed concurrently using `AsyncP4RuntimeClient`.
-
-## Documentation
-
-[English documentation](https://zhh2001.github.io/p4net/) | [中文文档](https://zhh2001.github.io/p4net/zh/)
-
-Both editions cover installation, tutorials, the CLI, and runnable examples.
-
-The source for these pages lives under [`docs/`](https://github.com/zhh2001/p4net/tree/main/docs).
 
 ## License
 
