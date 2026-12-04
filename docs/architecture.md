@@ -6,6 +6,14 @@ description: P4Net's design choices, package responsibilities, network lifecycle
 
 P4Net describes topologies in Python and runs hosts and BMv2 switches on Linux. Six packages handle topology data, P4 compilation, system resources, control-plane operations, orchestration, and the CLI.
 
+## P4-native architecture
+
+Traditional OpenFlow workflows configure forwarding behavior already implemented by the switch. The switch's pipeline determines the available match fields, actions, and packet processing. P4 makes the data plane itself programmable. Developers can define packet formats, parsers, match-action tables, state handling, and forwarding logic in the P4 program.
+
+P4Net uses BMv2 and P4Runtime to bring P4 compilation, pipeline deployment, and control-plane configuration into one workflow. You can change the P4 source and test new packet processing on the same topology. The in-band telemetry example defines a 14-byte header in P4 and fills it with data such as the egress port and queue depth during forwarding. The packet processing comes from the P4 program and runs on standard BMv2. See the [INT example](examples/int.md).
+
+P4Net keeps the traditional OpenFlow and Open vSwitch (OVS) stack outside its architecture. Its topology API, CLI, and network orchestration are independent of Mininet. You specify P4 source files and BMv2 ports directly in the topology. P4Net binds the interfaces and manages switch processes, saving you from writing a separate switch adapter. Linux network namespaces isolate hosts directly, so there is no need to install Docker, prepare container images, or configure container networks. Interactive debugging and automated tests can share the same topology and setup code.
+
 ## Layered architecture
 
 ```mermaid
@@ -152,14 +160,6 @@ The command entry point loads a Python file containing a `topology` object, star
 See the [CLI guide](cli.md) and [CLI API](api/cli.md).
 
 ## Design principles
-
-### P4-native architecture
-
-Traditional OpenFlow workflows configure forwarding behavior already implemented by the switch. The switch's pipeline determines the available match fields, actions, and packet processing. P4 makes the data plane itself programmable. Developers can define packet formats, parsers, match-action tables, state handling, and forwarding logic in the P4 program.
-
-P4Net uses BMv2 and P4Runtime to bring P4 compilation, pipeline deployment, and control-plane configuration into one workflow. You can change the P4 source and test new packet processing on the same topology. The in-band telemetry example defines a 14-byte header in P4 and fills it with data such as the egress port and queue depth during forwarding. The packet processing comes from the P4 program and runs on standard BMv2. See the [INT example](examples/int.md).
-
-P4Net keeps the traditional OpenFlow and Open vSwitch (OVS) stack outside its architecture. Its topology API, CLI, and network orchestration are independent of Mininet. You specify P4 source files and BMv2 ports directly in the topology. P4Net binds the interfaces and manages switch processes, saving you from writing a separate switch adapter. Linux network namespaces isolate hosts directly, so there is no need to install Docker, prepare container images, or configure container networks. Interactive debugging and automated tests can share the same topology and setup code.
 
 ### Network namespaces for hosts and switches
 
