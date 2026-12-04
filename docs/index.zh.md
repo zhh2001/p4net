@@ -4,7 +4,7 @@ description: P4Net 是一个轻量级 Python 框架，用于在 Linux 上运行 
 
 # P4Net
 
-P4Net 是一个轻量级 Python 框架，用于在 Linux 上搭建、运行和测试 P4 网络，可用于 P4 教学和控制器原型开发。修改 P4 源码后，可以用同一份拓扑验证新的报文格式和转发逻辑。
+P4Net 是一个轻量级 Python 框架，用于在 Linux 上搭建、运行和测试 P4 网络，适合可编程数据面研究、控制器原型开发和 P4 教学。
 
 P4Net 用 Linux 网络命名空间隔离实验主机，通过 `veth` 接口对将主机连到 BMv2 交换机，直接在 Linux 上运行，无需 Docker。P4 编译、交换机启动和 P4Runtime 控制如何配合，见[架构](architecture.md)。
 
