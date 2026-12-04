@@ -4,7 +4,7 @@ description: p4net's deployment and architecture limits, topology lifecycle, gRP
 
 # Known limitations
 
-p4net runs P4 experiments with Linux network namespaces, veth interfaces, and BMv2. The following limits apply to its current interfaces. The [roadmap](roadmap.md) lists possible extensions.
+These constraints describe how P4Net runs experiments and what to account for when deploying or measuring them.
 
 ## gRPC and worker processes { #1-grpc-connections-and-process-creation }
 
@@ -23,15 +23,13 @@ Let each script close its network with `net.stop()` or, inside an event loop, `a
 
 ## Local deployment { #2-single-host-operation-only }
 
-`Network` creates namespaces, interfaces, and BMv2 processes on the local Linux system. It has no remote deployment or cross-machine coordination interface.
-
-Multi-machine experiments need additional resource management and links between machines. Running separate `Network` instances alone does not provide that coordination.
+`Network` creates namespaces, links, and BMv2 processes on one Linux machine. Hardware switches and remote machines are outside the resources managed by this orchestrator. Multi-machine experiments need separate coordination and links between machines.
 
 ## P4 architecture { #3-psa-architecture-not-supported }
 
 `Network` uses the `v1model` architecture and `simple_switch_grpc`. Passing `arch="psa"` to `Topology.add_switch()` raises `TopologyError` while constructing the switch descriptor, before compilation.
 
-PSA support would require integration with a matching compiler and switch target. BMv2 provides separate [target implementations](https://github.com/p4lang/behavioral-model/blob/main/targets/README.md); selecting a different architecture in a standalone compiler call does not add that integration to `Network`.
+The architecture parameter on `P4Compiler.compile()` controls the compiler invocation only. The [roadmap](roadmap.md#psa-architecture-support) describes the proposed PSA runtime support.
 
 ## Topology changes { #4-live-topology-mutation-not-supported }
 

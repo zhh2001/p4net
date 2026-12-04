@@ -1,14 +1,12 @@
 ---
-description: P4Net is a Python framework for BMv2 and P4Runtime experiments on Linux.
+description: P4Net is a lightweight Python framework for P4 network experiments on Linux.
 ---
 
 # P4Net
 
-P4Net is a Python framework for BMv2 and P4Runtime experiments on Linux. Use it for P4 teaching, controller prototyping, and forwarding tests.
+P4Net is a lightweight Python framework for building, running, and testing P4 networks on Linux. Use it to teach P4, prototype controllers, and test forwarding behavior.
 
-P4Net connects nodes with virtual Ethernet (`veth`) pairs. Each host gets its own Linux network namespace. BMv2 software switches run in the same namespace as the `p4net` process, normally the system's root network namespace.
-
-P4Net controls BMv2 switches through P4Runtime, a protocol also supported by compatible hardware switches. Throughput and latency measured in P4Net reflect the software forwarding and Linux environment of the experiment. See [Known Limitations](known-limitations.md).
+Linux network namespaces isolate experiment hosts, and virtual Ethernet (`veth`) pairs connect them to BMv2 switches. Experiments run directly on Linux without Docker. See the [architecture](architecture.md) for how P4Net brings compilation, switch startup, and P4Runtime control together.
 
 ## Install
 

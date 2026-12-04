@@ -1,5 +1,5 @@
 ---
-description: Package responsibilities, network startup and cleanup, and the path of a packet through p4net.
+description: P4Net's design choices, package responsibilities, network lifecycle, and packet path.
 ---
 
 # Architecture
@@ -153,6 +153,14 @@ See the [CLI guide](cli.md) and [CLI API](api/cli.md).
 
 ## Design principles
 
+### P4-native architecture
+
+Traditional OpenFlow workflows configure forwarding behavior already implemented by the switch. The switch's pipeline determines the available match fields, actions, and packet processing. P4 makes the data plane itself programmable. Developers can define packet formats, parsers, match-action tables, state handling, and forwarding logic in the P4 program.
+
+P4Net uses BMv2 and P4Runtime to bring P4 compilation, pipeline deployment, and control-plane configuration into one workflow. You can change the P4 source and test new packet processing on the same topology. The in-band telemetry example defines a 14-byte header in P4 and fills it with data such as the egress port and queue depth during forwarding. The packet processing comes from the P4 program and runs on standard BMv2. See the [INT example](examples/int.md).
+
+P4Net keeps the traditional OpenFlow and Open vSwitch (OVS) stack outside its architecture. Its topology API, CLI, and network orchestration are independent of Mininet. Linux network namespaces isolate hosts directly, so experiments run without Docker or another container runtime. Interactive debugging and automated tests can share the same topology and setup code.
+
 ### Network namespaces for hosts and switches
 
 Each host has its own network namespace. BMv2 shares the network namespace of the process running P4Net, normally the system's root network namespace. The switch-side veth interfaces stay in that namespace, including both ends of switch-to-switch links.
@@ -224,6 +232,6 @@ The port-swap program parses only Ethernet headers. IPv4, IPv6, and ARP frames u
 
 ## Current scope
 
-p4net currently runs local Linux experiments with `simple_switch_grpc` and the `v1model` architecture. Host isolation uses network namespaces rather than a container runtime. The control interfaces are P4Runtime and the BMv2 Thrift CLI for register operations.
+`Network` runs P4_16 programs with the `v1model` architecture on BMv2 `simple_switch_grpc`. It manages the experiment on one Linux machine. The built-in clients use P4Runtime for pipeline configuration and runtime operations, and BMv2's Thrift CLI for register access. You can also use your own [P4Runtime controller](cli.md#using-an-external-controller).
 
-The project has no built-in OpenFlow/Open vSwitch integration, hardware-switch target, distributed orchestration, or gNMI/gNOI/OpenConfig client. PSA support needs compiler and runtime integration. Live resource changes need an orchestration interface beyond editing the topology description. See [known limitations](known-limitations.md) and the [roadmap](roadmap.md).
+General device management, including gNMI, gNOI, and OpenConfig support, is outside the project scope. See [known limitations](known-limitations.md) for runtime constraints and the [roadmap](roadmap.md) for proposed extensions.

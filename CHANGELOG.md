@@ -301,7 +301,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 This release marks the public API as stable per [API Stability](https://zhh2001.github.io/p4net/api-stability/). APIs marked **stable** will not be broken in 1.x. APIs marked **provisional** or **experimental** may evolve. See the linked page for per-symbol classification.
 
-PSA architecture support, live topology mutation, async P4Runtime client, and distributed simulation are explicitly out of scope for the 1.x line and planned for 2.0+.
+At the 1.0 release, the roadmap placed PSA support, live topology changes, an async P4Runtime client, and distributed simulation after the 1.x series. The async client shipped in 1.6.0. See the [current roadmap](https://zhh2001.github.io/p4net/roadmap/) for proposals under consideration.
 
 ### Fixed
 

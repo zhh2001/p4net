@@ -7,15 +7,17 @@
 [![Documentation](https://img.shields.io/badge/docs-zhh2001.github.io%2Fp4net-blue)](https://zhh2001.github.io/p4net/)
 [![Status](https://img.shields.io/badge/status-stable-green.svg)](https://zhh2001.github.io/p4net/api-stability/)
 
-P4Net is a Python framework for BMv2 and P4Runtime experiments on Linux.
+P4Net is a lightweight Python framework for building, running, and testing P4 networks on Linux.
 
 Status: 1.13.0, stable. Public APIs follow the [API stability rules](https://zhh2001.github.io/p4net/api-stability/). See the [changelog](https://zhh2001.github.io/p4net/changelog/) for new features, fixes and upgrade notes.
 
 ## Why use P4Net
 
-**Run a P4 experiment with one command.** Starting with Mininet alone, you need a switch adapter to map Linux interfaces to BMv2 ports and launch the switches. You also need control-plane code to connect to each switch and install its pipeline.
+**Go from P4 source to a running network with one command.** Define the topology in Python and point each switch at its P4 source. Once p4c and BMv2 are installed, `sudo p4net topology.py` compiles the programs, creates the links, and starts the switches. Its built-in P4Runtime client installs the pipelines before the shell opens.
 
-In P4Net, define the topology in Python and point each switch at its P4 source. Once p4c and BMv2 are installed, `sudo p4net topology.py` compiles the programs, creates the links, starts the switches, and uses the built-in P4Runtime client to install each pipeline before opening the shell.
+**Use a stack designed for P4.** P4Net runs directly on Linux with network namespaces and virtual Ethernet links, without Docker. BMv2 runs the forwarding plane, and P4Runtime provides the control interface. P4Net has its own topology API and leaves Mininet compatibility, OpenFlow, and Open vSwitch outside its design scope. See the [architecture](https://zhh2001.github.io/p4net/architecture/).
+
+Mininet's default CLI switch is Open vSwitch. Starting with Mininet alone, a BMv2 experiment needs a switch adapter to map Linux interfaces to BMv2 ports and manage switch processes, plus separate tooling to install the pipelines through P4Runtime. See the [Mininet CLI switch configuration](https://github.com/mininet/mininet/blob/6eb8973c0bfd13c25c244a3871130c5e36b5fbd7/bin/mn#L63-L71).
 
 - **Use your own P4Runtime controller.** Start BMv2 with `--external-controller`, then install pipelines and program the switches from your controller. See [Using an external controller](https://zhh2001.github.io/p4net/cli/#using-an-external-controller).
 - **Reuse one topology for debugging and automated tests.** Define hosts, links, and switches in Python. Put initial table entries in `setup(net)` and reuse that function with the same topology in a Python test.

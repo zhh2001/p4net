@@ -103,7 +103,7 @@ description: p4net 公开接口的稳定性等级、弃用规则和各包分类�
 
 ## 支持范围
 
-p4net 在单台 Linux 机器上使用 BMv2 运行 v1model 程序，同时支持同步和异步 P4Runtime 客户端。目前不支持 PSA 目标、运行中的拓扑变更和跨机器分布式编排。具体限制见[已知限制](known-limitations.md)，后续方向见[路线图](roadmap.md)。
+`Network` 在单台 Linux 机器上使用 BMv2 运行 `v1model` 程序。API 提供同步和异步 P4Runtime 客户端。运行目标和控制接口见[架构](architecture.md#当前支持范围)。
 
 ## 日志命名空间
 

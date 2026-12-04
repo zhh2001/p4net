@@ -4,7 +4,7 @@ description: p4net 的部署范围、架构支持、拓扑变更限制、gRPC �
 
 # 已知限制
 
-p4net 使用 Linux 网络命名空间、veth 接口和 BMv2 运行 P4 实验。当前接口有以下限制，可能的扩展方向见[路线图](roadmap.md)。
+搭建实验和测量性能时，需要考虑这些运行约束。
 
 ## gRPC 与工作进程 { #1-grpc-连接与进程创建 }
 
@@ -23,15 +23,13 @@ subprocess.run([sys.executable, "topology.py"], check=True)
 
 ## 本机部署
 
-`Network` 在本机 Linux 系统中创建命名空间、接口和 BMv2 进程，没有远程部署或跨机器协调接口。
-
-跨机器实验需要额外的资源管理和机器间互联。仅在多台机器上分别运行 `Network`，还不能完成这些协调工作。
+`Network` 在单台 Linux 机器上创建命名空间和链路，并启动 BMv2 进程。硬件交换机和远程机器在该接口的编排范围之外。跨机器实验需要另行管理各台机器的资源和互联链路。
 
 ## P4 架构 { #3-不支持-psa-架构 }
 
 `Network` 使用 `v1model` 架构和 `simple_switch_grpc`。向 `Topology.add_switch()` 传入 `arch="psa"` 时，会在构造交换机描述的阶段抛出 `TopologyError`，尚未进入编译流程。
 
-支持 PSA 需要接入匹配的编译器和交换机目标。BMv2 提供不同的[目标实现](https://github.com/p4lang/behavioral-model/blob/main/targets/README.md)，单独调整编译器调用的架构参数，不会让 `Network` 自动支持该目标。
+`P4Compiler.compile()` 的架构参数只影响编译器调用。参见[路线图中的 PSA 提议](roadmap.md#psa-架构支持)。
 
 ## 拓扑变更 { #4-不支持运行中拓扑变更 }
 

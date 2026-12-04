@@ -1,14 +1,12 @@
 ---
-description: P4Net 是一个在 Linux 上运行 BMv2 和 P4Runtime 实验的 Python 框架。
+description: P4Net 是一个轻量级 Python 框架，用于在 Linux 上运行 P4 网络实验。
 ---
 
 # P4Net
 
-P4Net 是一个在 Linux 上运行 BMv2 和 P4Runtime 实验的 Python 框架，可用于 P4 教学、开发控制器原型和验证转发逻辑。
+P4Net 是一个轻量级 Python 框架，用于在 Linux 上搭建、运行和测试 P4 网络。可以用它开展 P4 教学、开发控制器原型和验证转发逻辑。
 
-P4Net 用 `veth` 接口对连接节点。每台主机有独立的 Linux 网络命名空间。BMv2 软件交换机与 `p4net` 进程位于同一个命名空间，通常是系统的根网络命名空间。
-
-P4Net 通过 P4Runtime 控制 BMv2 交换机，支持 P4Runtime 的硬件交换机也使用同一套控制协议。实验测得的吞吐量和时延反映的是 BMv2 软件转发和 Linux 实验环境。详见[已知限制](known-limitations.md)。
+P4Net 用 Linux 网络命名空间隔离实验主机，通过 `veth` 接口对将主机连到 BMv2 交换机，直接在 Linux 上运行，无需 Docker。P4 编译、交换机启动和 P4Runtime 控制如何配合，见[架构](architecture.md)。
 
 ## 安装
 

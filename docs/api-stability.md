@@ -103,7 +103,7 @@ These primitives support direct management of Linux resources and BMv2 processes
 
 ## Supported scope
 
-p4net runs v1model programs on BMv2 on a single Linux machine. It supports both sync and async P4Runtime clients. PSA targets, changes to a running topology, and distributed multi-machine orchestration are outside the current scope. See [known limitations](known-limitations.md) and the [roadmap](roadmap.md).
+`Network` runs `v1model` programs on BMv2 on one Linux machine. The API includes both sync and async P4Runtime clients. See the [architecture](architecture.md#current-scope) for the runtime and control interfaces these APIs cover.
 
 ## Logger namespace
 
