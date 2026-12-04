@@ -159,7 +159,7 @@ Traditional OpenFlow workflows configure forwarding behavior already implemented
 
 P4Net uses BMv2 and P4Runtime to bring P4 compilation, pipeline deployment, and control-plane configuration into one workflow. You can change the P4 source and test new packet processing on the same topology. The in-band telemetry example defines a 14-byte header in P4 and fills it with data such as the egress port and queue depth during forwarding. The packet processing comes from the P4 program and runs on standard BMv2. See the [INT example](examples/int.md).
 
-P4Net keeps the traditional OpenFlow and Open vSwitch (OVS) stack outside its architecture. Its topology API, CLI, and network orchestration are independent of Mininet. Linux network namespaces isolate hosts directly, so experiments run without Docker or another container runtime. Interactive debugging and automated tests can share the same topology and setup code.
+P4Net keeps the traditional OpenFlow and Open vSwitch (OVS) stack outside its architecture. Its topology API, CLI, and network orchestration are independent of Mininet. You specify P4 source files and BMv2 ports directly in the topology. P4Net binds the interfaces and manages switch processes, saving you from writing a separate switch adapter. Linux network namespaces isolate hosts directly, so there is no need to install Docker, prepare container images, or configure container networks. Interactive debugging and automated tests can share the same topology and setup code.
 
 ### Network namespaces for hosts and switches
 
