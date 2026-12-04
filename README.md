@@ -4,35 +4,38 @@
 [![PyPI](https://img.shields.io/pypi/v/p4net.svg)](https://pypi.org/project/p4net/)
 [![Python Versions](https://img.shields.io/pypi/pyversions/p4net.svg)](https://pypi.org/project/p4net/)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/zhh2001/p4net/blob/main/LICENSE)
-[![Documentation](https://img.shields.io/badge/docs-zhh2001.github.io%2Fp4net-blue)](https://zhh2001.github.io/p4net/)
+[![Documentation](https://img.shields.io/badge/docs-online-blue)](https://zhh2001.github.io/p4net/)
 [![Status](https://img.shields.io/badge/status-stable-green.svg)](https://zhh2001.github.io/p4net/api-stability/)
 
-P4Net is a lightweight Python framework for building, running, and testing P4 networks on Linux.
+**A lightweight Python framework for P4 network experiments on Linux.**
 
-[English documentation](https://zhh2001.github.io/p4net/) | [中文文档](https://zhh2001.github.io/p4net/zh/)
+P4Net integrates topology definition, P4 compilation, network orchestration, pipeline deployment, control-plane programming, and experiment execution into a unified workflow for programmable data plane research, education, and development.
 
-Status: 1.13.0, stable. Public APIs follow the [API stability rules](https://zhh2001.github.io/p4net/api-stability/). See the [changelog](https://zhh2001.github.io/p4net/changelog/) for new features, fixes and upgrade notes.
+[English documentation](https://zhh2001.github.io/p4net/) | [中文文档](https://zhh2001.github.io/p4net/zh/) | [Changelog](https://zhh2001.github.io/p4net/changelog/)
 
-## Why use P4Net
+## Why P4Net
 
-**Go from P4 source to a running network with one command.** Define the topology in Python and point each switch at its P4 source. Once p4c and BMv2 are installed, `sudo p4net topology.py` compiles the programs, creates the links, and starts the switches. Its built-in P4Runtime client installs the pipelines before the shell opens.
+P4Net is designed from the ground up for programmable data planes rather than extending traditional OpenFlow-based network emulation frameworks. It builds directly on Linux network namespaces, virtual Ethernet interfaces, BMv2, and P4Runtime, without relying on Mininet, OpenFlow, Open vSwitch, or Docker.
 
-**Use a stack designed for P4.** P4Net runs directly on Linux with network namespaces and virtual Ethernet links, without Docker. BMv2 runs the forwarding plane, and P4Runtime provides the control interface. P4Net has its own topology API and leaves Mininet compatibility, OpenFlow, and Open vSwitch outside its design scope. See the [architecture](https://zhh2001.github.io/p4net/architecture/).
+- **P4-native architecture.** Treat the forwarding pipeline itself as an experimental variable. Define custom protocols, packet processing logic, and stateful behavior through P4.
+- **Start an experiment with one command.** With p4c and BMv2 installed, `sudo p4net topology.py` compiles the P4 programs, brings up the topology, and installs the pipelines through P4Runtime.
+- **Integrated control plane.** Program tables, read counters, and handle PacketIn and PacketOut through the built-in P4Runtime client.
+- **External controller integration.** Connect your own P4Runtime controller for independent control-plane development. See [Using an external controller](https://zhh2001.github.io/p4net/cli/#using-an-external-controller).
+- **Interactive experimentation.** Inspect and program switches, execute host commands, and diagnose network behavior through a unified CLI.
+- **Reusable experiment setups.** Use the same topology and `setup(net)` function for interactive debugging and automated Python tests.
+- **Concurrent switch programming.** Configure multiple switches from one Python event loop. The [async example](https://zhh2001.github.io/p4net/examples/async-concurrent/) installs nine forwarding entries on three BMv2 switches.
+- **Flexible network conditions.** Configure IPv4 and IPv6 connectivity, directional bandwidth, delay, jitter, packet loss, and switch-port traffic capture.
 
-Mininet's default CLI switch is Open vSwitch. Starting with Mininet alone, a BMv2 experiment needs a switch adapter to map Linux interfaces to BMv2 ports and manage switch processes, plus separate tooling to install the pipelines through P4Runtime. See the [Mininet CLI switch configuration](https://github.com/mininet/mininet/blob/6eb8973c0bfd13c25c244a3871130c5e36b5fbd7/bin/mn#L63-L71).
-
-- **Use your own P4Runtime controller.** Start BMv2 with `--external-controller`, then install pipelines and program the switches from your controller. See [Using an external controller](https://zhh2001.github.io/p4net/cli/#using-an-external-controller).
-- **Reuse one topology for debugging and automated tests.** Define hosts, links, and switches in Python. Put initial table entries in `setup(net)` and reuse that function with the same topology in a Python test.
-- **Debug hosts and switches in one shell.** Check connectivity, run host commands, and use P4Runtime to inspect or program tables, read counters, and handle PacketIn and PacketOut. See the [L3 forwarding example](https://zhh2001.github.io/p4net/examples/l3-forwarding/).
-- **Configure several switches concurrently.** Use `AsyncP4RuntimeClient` to send P4Runtime requests from one Python event loop. The [async example](https://zhh2001.github.io/p4net/examples/async-concurrent/) installs forwarding entries on a three-switch mesh.
-- **Repeat experiments under defined link conditions.** Configure IPv4 and IPv6 hosts, set bandwidth, delay, jitter, and loss per direction, and capture traffic on switch ports.
+See the [architecture documentation](https://zhh2001.github.io/p4net/architecture/) for the underlying design and implementation.
 
 ## Requirements
 
-- Linux kernel >= 5.4.
-- Python 3.10+.
-- BMv2's `simple_switch_grpc` and the [Linux network tools](https://zhh2001.github.io/p4net/getting-started/installation/#required-external-tools) on `PATH`. Install `p4c` to compile P4 programs locally.
-- Root privileges to run a network, including creating network namespaces and configuring links.
+- Linux kernel 5.4 or later
+- Python 3.10 or later
+- BMv2 (`simple_switch_grpc`)
+- P4 compiler (`p4c`) for local P4 compilation
+- Required [Linux networking tools](https://zhh2001.github.io/p4net/getting-started/installation/#required-external-tools)
+- Root privileges for network orchestration
 
 ## Installation
 
