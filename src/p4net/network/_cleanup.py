@@ -72,7 +72,7 @@ def unregister(net: Network) -> None:
 
 @contextlib.contextmanager
 def defer_cleanup_signals() -> Iterator[None]:
-    """Replay handled signals after a child process has been registered."""
+    """Replay handled signals after a resource has been registered."""
     if threading.current_thread() is not threading.main_thread():
         yield
         return

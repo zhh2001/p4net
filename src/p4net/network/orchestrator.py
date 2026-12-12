@@ -730,8 +730,9 @@ class Network:
         # 6. host namespaces; bring lo up
         for h_name in self._topology.hosts:
             ns = NetworkNamespace(h_name)
-            ns.create()
-            self._namespaces[h_name] = ns
+            with defer_cleanup_signals():
+                ns.create()
+                self._namespaces[h_name] = ns
             ns.exec(["ip", "link", "set", "lo", "up"])
 
         # 7. veth pairs + addressing + impairment
@@ -770,8 +771,9 @@ class Network:
                 cpu_port=sw.cpu_port,
                 log_level=sw.log_level,
             )
-            bmv2.start()
-            self._bmv2_switches[sw_name] = bmv2
+            with defer_cleanup_signals():
+                bmv2.start()
+                self._bmv2_switches[sw_name] = bmv2
             bmv2.wait_until_ready()
             logger.info("BMv2 %r ready on %s", sw_name, bmv2.grpc_address)
 
@@ -884,10 +886,10 @@ class Network:
             namespace_b=self._namespaces[node_b.name] if isinstance(node_b, Host) else None,
         )
         # BMv2 forwards frame bytes without the kernel's checksum offload metadata.
-        veth.create(
-            disable_tx_checksum_offload=isinstance(node_a, P4Switch) or isinstance(node_b, P4Switch)
-        )
-        self._veth_pairs.append(veth)
+        disable_tx_checksum = isinstance(node_a, P4Switch) or isinstance(node_b, P4Switch)
+        with defer_cleanup_signals():
+            veth.create(disable_tx_checksum_offload=disable_tx_checksum)
+            self._veth_pairs.append(veth)
 
         # Configure addresses + MAC + MTU + state.
         # Host-side configuration goes through `ip` inside the host namespace
