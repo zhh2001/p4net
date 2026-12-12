@@ -4,6 +4,11 @@ description: p4net 的各版本变更与升级说明，以及完整英文版本�
 
 # 变更日志
 
+## 1.13.1 · 2026-12-13
+
+- README 和文档补充了 P4Net 的原生 P4 架构、工具链依赖和适用的实验场景。
+- 修复同步启动期间收到 `SIGTERM` 后可能残留主机命名空间、虚拟网卡或 BMv2 进程的问题，使同一拓扑可以正常重启。见 [#3](https://github.com/zhh2001/p4net/issues/3)。
+
 ## 1.13.0 · 2026-12-02
 
 - 同步和异步 P4Runtime 客户端均可在运行时配置查表未命中时执行的动作。用 `get_default_action()` 读取当前动作及参数，`set_default_action()` 设置动作，`reset_default_action()` 恢复 P4 程序定义的初始动作。详见[表的默认动作](async-client.md#表的默认动作)。

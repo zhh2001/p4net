@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.1] - 2026-12-13
+
+### Changed
+
+- Clarified P4Net's native P4 architecture, toolchain dependencies, and experiment workflows in the README and documentation.
+
+### Fixed
+
+- Fixed a resource leak when `SIGTERM` interrupts synchronous startup. P4Net cleans up host namespaces, veth pairs, and BMv2 processes before exiting. ([#3](https://github.com/zhh2001/p4net/issues/3))
+
 ## [1.13.0] - 2026-12-02
 
 ### Added
