@@ -49,7 +49,7 @@ tail -n 80 ./logs/s1.log
 sudo sh -c 'command -v p4c simple_switch_grpc ip tc ping sysctl'
 ```
 
-缺少的工具按[安装指南](getting-started/installation.md#required-external-tools)补齐。寄存器操作还需要 `simple_switch_CLI` 和 BMv2 的 Thrift 服务。
+缺少的工具按[安装指南](getting-started/installation.md#required-external-tools)补齐。如果缺少 `simple_switch_CLI`，请核对[当前版本和客户端的寄存器访问要求](getting-started/installation.md#register-access)。
 
 如果工具安装在自定义目录中，可在这次启动时显式加入 `PATH`。将 `/opt/p4-tools/bin` 替换为实际目录。
 
@@ -57,6 +57,12 @@ sudo sh -c 'command -v p4c simple_switch_grpc ip tc ping sysctl'
 sudo env "PATH=/opt/p4-tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
   p4net topology.py
 ```
+
+## 2.0 开发版的同步寄存器读写失败
+
+如果 `read_register()` 或 `write_register()` 报告 `UNIMPLEMENTED`，请核对 BMv2 和 `simple_switch_grpc` 实际使用的 PI 库版本，按[寄存器安装说明](getting-started/installation.md#register-access)更新工具链。只升级 Python 包不会改变交换机的 P4Runtime 服务。
+
+如果 `write_register()` 抛出 `NotPrimaryError`，请确认哪个控制器在当前设备和角色下拥有主控权，由它执行写入。保持连接的备用控制器仍可读取寄存器。
 
 ## BMv2 提前退出或 gRPC 端口未就绪
 

@@ -97,6 +97,7 @@ StreamChannel 结束或报错后，客户端会清除连接和主控状态并关
 | 流水线下发 | `set_pipeline_config()` 接收文件路径 | `await push_pipeline()` 接收 P4Info 文本和 BMv2 JSON 的字节内容 |
 | 单个计数器单元 | `CounterData`，含包数和字节数 | `int`，仅返回包数 |
 | 全部计数器单元 | `{索引: CounterData}` | `{索引: 包数}` |
+| 2.0 开发版的寄存器访问 | 通过 P4Runtime `RegisterEntry` 读写，写入需要主控权 | 通过 `simple_switch_CLI` 和 Thrift 读写。自行构造客户端时需传入 `thrift_address` |
 | PacketIn 处理器 | 普通函数，在接收线程中调用 | 异步函数，在事件循环中等待执行 |
 | `expect_packet_in()` | 阻塞等待调用后收到的第一条 PacketIn | 用 `await` 取出队列中最早的一条 PacketIn，队列为空时等待新报文 |
 
@@ -104,7 +105,7 @@ StreamChannel 结束或报错后，客户端会清除连接和主控状态并关
 
 异步表项迭代器使用调用 `list_table_entries()` 时的连接和 P4Info。迭代器在两条表项之间暂停时，可以下发流水线。如果连接或 P4Info 发生变化，需要重新查询。
 
-自行下发流水线时，向 `push_pipeline()` 的第一个参数传入文本格式的 P4Info 字节。同步和异步客户端都可以用 `action="VERIFY"` 验证候选流水线，验证后保留当前 P4Info 索引。寄存器读写通过 `simple_switch_CLI` 执行，需要安装该工具，并在构造客户端时传入 `thrift_address`。
+自行下发流水线时，向 `push_pipeline()` 的第一个参数传入文本格式的 P4Info 字节。同步和异步客户端都可以用 `action="VERIFY"` 验证候选流水线，验证后保留当前 P4Info 索引。
 
 用 `set_pipeline_config(action="COMMIT")` 或 `await push_pipeline(action="COMMIT")` 启用通过 `VERIFY_AND_SAVE` 保存的流水线。提交成功后，客户端会回读 P4Info。如果回读失败，客户端会报告错误并清除本地索引。
 
@@ -146,7 +147,7 @@ async def program_switches(clients: list[AsyncP4RuntimeClient]) -> None:
 
 这样可以让多个交换机的 RPC 同时等待响应，实际耗时取决于请求量和交换机处理速度。
 
-同步和异步客户端下发流水线前都会等待本客户端正在执行的表项和计数器操作。排队的操作在发送前会检查 P4Info 是否仍然有效。
+同步和异步客户端下发流水线前都会等待本客户端正在执行的表项和计数器操作。2.0 开发版的同步客户端还会等待寄存器操作完成。排队的操作在发送前会检查 P4Info 是否仍然有效。
 
 同一 `RunningSwitch` 的两个客户端并发操作时，如果一路的流水线变更与另一路正在执行的操作冲突，后到的操作会抛出 `P4RuntimeError`。等待正在执行的操作结束后即可重试。
 

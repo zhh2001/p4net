@@ -8,6 +8,8 @@ Two switches in series each insert a 14-byte INT shim header into every forwarde
 
 ## Run it
 
+This example sets the switch ID through the synchronous client. Check the [register requirements](../getting-started/installation.md#register-access) for your P4Net version.
+
 From the repository root, start the topology in the first terminal.
 
 ```sh

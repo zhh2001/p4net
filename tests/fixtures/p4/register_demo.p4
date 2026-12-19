@@ -19,6 +19,7 @@ struct headers {
 
 struct metadata {
     bit<32> rv;
+    bit<160> wide;
 }
 
 parser MyParser(packet_in pkt, out headers hdr, inout metadata meta,
@@ -34,11 +35,13 @@ control MyVerifyChecksum(inout headers hdr, inout metadata meta) { apply {} }
 control MyIngress(inout headers hdr, inout metadata meta,
                   inout standard_metadata_t std) {
     register<bit<32>>(16) test_register;
+    register<bit<160>>(2) wide_register;
 
     apply {
         /* Read but don't write. Whatever the controller plants in the
          * register stays there for read-back. */
         test_register.read(meta.rv, 0);
+        wide_register.read(meta.wide, 0);
         mark_to_drop(std);
     }
 }

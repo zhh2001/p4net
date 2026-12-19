@@ -36,7 +36,7 @@ python -m pytest
 
 ### 集成测试 { #integration-tests }
 
-默认测试集会排除需要 root 权限、p4c 或 BMv2 的测试。[安装外部工具](../getting-started/installation.md#required-external-tools)后，用以下命令一并运行这些测试。
+默认测试集会排除需要 root 权限、p4c 或 BMv2 的测试。请先[安装外部工具](../getting-started/installation.md#required-external-tools)，确认工具链支持[通过 P4Runtime 访问寄存器](../getting-started/installation.md#register-access)。异步寄存器测试和 BMv2 队列配置还需要 `simple_switch_CLI`。用以下命令一并运行这些测试。
 
 ```sh
 sudo env "PATH=$PATH" "$(command -v python)" -m pytest \

@@ -24,7 +24,7 @@ sudo apt install python3-venv python3-pip iproute2 iputils-ping procps
 Install the P4 compiler and BMv2 using their upstream instructions. If you run P4Net with an [external controller](../cli.md#using-an-external-controller) and already have the compiled pipeline files, the machine running P4Net can skip installing `p4c`.
 
 - **p4c**: follow the [packaged installation instructions](https://github.com/p4lang/p4c#installing-packaged-versions-of-p4c), or build it from source. The installation must include the BMv2 backend and the `core.p4` and `v1model.p4` headers.
-- **BMv2**: follow the [`simple_switch_grpc` build instructions](https://github.com/p4lang/behavioral-model/tree/main/targets/simple_switch_grpc#dependencies-and-build-steps). This target requires PI with Protobuf/gRPC support and BMv2 configured with `--with-pi`.
+- **BMv2**: follow the [`simple_switch_grpc` build instructions](https://github.com/p4lang/behavioral-model/tree/main/targets/simple_switch_grpc#dependencies-and-build-steps). Build PI with Protobuf/gRPC support. Configure BMv2 with `--with-pi --with-thrift`. P4Net currently checks both listeners when starting a switch, even in experiments that do not use registers.
 
 p4net uses these commands:
 
@@ -47,10 +47,14 @@ ping -V
 sysctl --version
 ```
 
-Two features need additional tools:
+Rendering topology diagrams as SVG, PNG or PDF requires Graphviz (`sudo apt install graphviz`). Exporting DOT files does not require Graphviz.
 
-- Rendering topology diagrams as SVG, PNG or PDF requires Graphviz (`sudo apt install graphviz`). Exporting DOT files does not require Graphviz.
-- Reading, writing or resetting registers requires `simple_switch_CLI` and BMv2's Thrift service. Keep Thrift support enabled when building BMv2 if you need these operations.
+## Register access { #register-access }
+
+The [single-switch](../examples/int.md) and [multi-hop INT examples](../examples/int-multi-hop.md) set switch IDs with the synchronous client. Check which P4Net version you are running.
+
+- **P4Net 1.x** introduced register access in 1.2.0. These releases use `simple_switch_CLI` over Thrift. The tool must be on the experiment's `PATH`.
+- **2.0 development checkout** uses P4Runtime `RegisterEntry` for synchronous reads and writes. Use [BMv2 1.15.9](https://github.com/p4lang/behavioral-model/releases/tag/1.15.9) or later with [PI 0.1.7](https://github.com/p4lang/PI/releases/tag/v0.1.7) or later. When building from source, install PI first, then rebuild `simple_switch_grpc`. Only the async client still needs `simple_switch_CLI` for register access.
 
 ## Install the CLI with pipx { #install-cli }
 

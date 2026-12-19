@@ -8,6 +8,8 @@ description: 在一台交换机转发的 IPv4 报文中插入并读取 14 字节
 
 ## 跑起来
 
+本示例通过同步客户端设置交换机 ID。启动前请核对所用 P4Net 版本的[寄存器访问要求](../getting-started/installation.md#register-access)。
+
 在第一个终端中，从仓库根目录启动拓扑。
 
 ```sh
@@ -37,7 +39,13 @@ sudo ip netns exec h1 ping -c 3 -W 1 10.0.0.2
 [switch=1 ts=2754336us egress=2 queue=0 next_proto=0x0800] 10.0.0.1 -> 10.0.0.2
 ```
 
-监听器显示三个帧后自动退出。然后在 `p4net>` 提示符下输入 `exit` 停止拓扑。
+监听器显示三个帧后自动退出。拓扑仍在运行时，如果安装了 BMv2 官方工具 `simple_switch_CLI`，还可以用它核对交换机 ID。在与 P4Net 处于同一网络命名空间的另一个终端执行以下命令，连接 `s1` 的默认 Thrift 端口。
+
+```sh
+echo 'register_read MyIngress.switch_id 0' | simple_switch_CLI --thrift-port 9090
+```
+
+读出的值应为 `1`。Thrift 命令不受 P4Runtime 仲裁约束，建议通过持有主控权的 P4Runtime 控制器写入。最后在 `p4net>` 提示符下输入 `exit` 停止拓扑。
 
 ## 拓扑
 

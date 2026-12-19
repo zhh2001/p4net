@@ -8,6 +8,8 @@ The switch inserts a 14-byte telemetry header, called a shim, into each forwarde
 
 ## Run it
 
+This example sets the switch ID through the synchronous client. Check the [register requirements](../getting-started/installation.md#register-access) for your P4Net version.
+
 From the repository root, start the topology in the first terminal.
 
 ```sh
@@ -37,7 +39,13 @@ The listener prints one line per frame.
 [switch=1 ts=2754336us egress=2 queue=0 next_proto=0x0800] 10.0.0.1 -> 10.0.0.2
 ```
 
-The listener exits after three frames. Then enter `exit` at the `p4net>` prompt to stop the topology.
+The listener exits after three frames. While the topology is still running, you can also check the switch ID with BMv2's optional `simple_switch_CLI`. In another terminal in the same network namespace as P4Net, run the following command. It uses the default Thrift port for `s1`.
+
+```sh
+echo 'register_read MyIngress.switch_id 0' | simple_switch_CLI --thrift-port 9090
+```
+
+The value should be `1`. Thrift commands bypass P4Runtime arbitration. Use the primary P4Runtime controller for writes. Enter `exit` at the `p4net>` prompt to stop the topology.
 
 ## Topology
 

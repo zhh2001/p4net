@@ -41,7 +41,9 @@ python -m pytest
 
 The default test run leaves out tests that require root privileges, p4c, or
 BMv2. Install the [external tools](https://zhh2001.github.io/p4net/getting-started/installation/#required-external-tools)
-and run pytest with all three options to include those tests.
+with [P4Runtime register support](https://zhh2001.github.io/p4net/getting-started/installation/#register-access).
+The full suite also uses `simple_switch_CLI` for async register access and
+BMv2 queue configuration. Run pytest with all three options to include these tests.
 
 ```sh
 sudo env "PATH=$PATH" "$(command -v python)" -m pytest \

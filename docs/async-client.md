@@ -97,6 +97,7 @@ For a backup client that only reads, construct it with `election_id=(0, 0)`. Thi
 | Pipeline installation | `set_pipeline_config()` accepts file paths | `await push_pipeline()` accepts P4Info text and BMv2 JSON as bytes |
 | One counter cell | `CounterData`, with packet and byte counts | `int`, containing only the packet count |
 | All counter cells | `{index: CounterData}` | `{index: packet_count}` |
+| Registers in the 2.0 development checkout | P4Runtime `RegisterEntry`. Writes require primary status. | `simple_switch_CLI` over Thrift. Pass `thrift_address` when constructing the client yourself. |
 | PacketIn handlers | Regular functions, called on the receiver thread | Async functions, awaited on the event loop |
 | `expect_packet_in()` | Blocks for the first PacketIn received after the call | `await` returns the oldest queued PacketIn, or waits if the queue is empty |
 
@@ -104,7 +105,7 @@ The async client currently has no `get_pipeline_config()`, `clear_table()`, `res
 
 A table iterator uses the connection and P4Info from the call to `list_table_entries()`. A pipeline push can proceed while the iterator is paused between entries. If the connection or P4Info changes, start a new query.
 
-When installing a pipeline yourself, pass text-format P4Info bytes to `push_pipeline()`. On both clients, `action="VERIFY"` checks the candidate pipeline and keeps the current P4Info index. Register operations use `simple_switch_CLI`. Install that tool and pass `thrift_address` when constructing the client.
+When installing a pipeline yourself, pass text-format P4Info bytes to `push_pipeline()`. On both clients, `action="VERIFY"` checks the candidate pipeline and keeps the current P4Info index.
 
 Use `set_pipeline_config(action="COMMIT")` or `await push_pipeline(action="COMMIT")` to activate a pipeline saved with `VERIFY_AND_SAVE`. Both clients read back P4Info after the commit succeeds. If the read fails, the call reports the refresh error and clears the local index.
 
@@ -146,7 +147,7 @@ async def program_switches(clients: list[AsyncP4RuntimeClient]) -> None:
 
 This overlaps the time spent waiting for RPC responses across switches. Total time depends on the number of requests and the switches' processing speed.
 
-On either client, a pipeline push waits for active table and counter operations on that client. Queued operations check that their P4Info is still current before sending.
+On either client, a pipeline push waits for active table and counter operations on that client. In the 2.0 development checkout, the synchronous client also waits for register operations. Queued operations check that their P4Info is still current before sending.
 
 If a pipeline change overlaps an operation on the other `RunningSwitch` connection, the later operation raises `P4RuntimeError`. Retry after the in-progress operation finishes.
 

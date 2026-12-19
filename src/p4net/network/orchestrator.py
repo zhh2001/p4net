@@ -785,7 +785,6 @@ class Network:
                     bmv2.grpc_address,
                     device_id=bmv2.device_id,
                     election_id=election_id,
-                    thrift_address=("127.0.0.1", bmv2.thrift_port),
                 )
                 self._clients[sw_name] = client
                 client.connect()

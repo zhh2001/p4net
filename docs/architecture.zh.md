@@ -116,7 +116,7 @@ IPv4 和 IPv6 地址只能配置在主机端点。交换机数据端口上的 `i
 
 ### `p4net.control`
 
-`P4RuntimeClient` 提供同步连接、仲裁、流水线下发、表项操作、计数器、组播组和 PacketIn/PacketOut。`AsyncP4RuntimeClient` 使用 `grpc.aio`，通过协程执行 RPC 和处理数据包。BMv2 寄存器操作则通过 `simple_switch_CLI` 访问配置的 Thrift 地址。
+`P4RuntimeClient` 提供同步连接、仲裁、流水线下发、表项操作、计数器、组播组和 PacketIn/PacketOut。`AsyncP4RuntimeClient` 使用 `grpc.aio`，通过协程执行 RPC 和处理数据包。在 2.0 开发版中，同步客户端复用现有的 gRPC 连接访问寄存器。异步客户端仍通过 `simple_switch_CLI` 访问配置的 Thrift 地址。
 
 `P4InfoIndex` 查询名称、ID、匹配类型、位宽和控制器元数据。编解码函数负责值的编码及匹配字段的格式化。格式化时，32 位字段按 IPv4 展示，48 位按 MAC 展示，128 位按 IPv6 展示，其余位宽使用十进制。
 
@@ -232,6 +232,6 @@ IPv4 和 IPv6 地址只能配置在主机端点。交换机数据端口上的 `i
 
 ## 当前支持范围
 
-`Network` 在单台 Linux 机器上编排实验，用 BMv2 的 `simple_switch_grpc` 运行采用 `v1model` 架构的 P4_16 程序。内置客户端通过 P4Runtime 下发流水线和操作运行时对象，通过 BMv2 的 Thrift CLI 访问寄存器。也可以接入[自己的 P4Runtime 控制器](cli.md#使用外部控制器)。
+`Network` 在单台 Linux 机器上编排实验，用 BMv2 的 `simple_switch_grpc` 运行采用 `v1model` 架构的 P4_16 程序。内置客户端通过 P4Runtime 下发流水线和配置表项。两种客户端的[寄存器访问要求](getting-started/installation.md#register-access)见安装指南。也可以接入[自己的 P4Runtime 控制器](cli.md#使用外部控制器)。
 
 gNMI、gNOI 和 OpenConfig 等通用设备管理接口和模型在项目范围之外。运行约束见[已知限制](known-limitations.md)，扩展提议见[路线图](roadmap.md)。

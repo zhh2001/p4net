@@ -26,6 +26,7 @@ from p4.config.v1 import p4info_pb2
 from p4.v1 import p4runtime_pb2, p4runtime_pb2_grpc
 
 from p4net.control._pipeline_state import _PipelineState
+from p4net.control._registers import RegisterRead, register_write_request
 from p4net.control._rpc_errors import (
     _extract_p4_canonical_codes,
     _grpc_code_for,
@@ -33,7 +34,6 @@ from p4net.control._rpc_errors import (
     _pipeline_change_rejected,
     _pipeline_not_configured,
 )
-from p4net.control.codec import encode_value
 from p4net.control.exceptions import (
     ConnectionError,
     DuplicateEntryError,
@@ -84,51 +84,6 @@ class CounterData:
     byte_count: int
 
 
-def _parse_register_read_single(output: str, name: str, index: int) -> int:
-    """Parse ``register_read <name> <index>`` output: ``<name>[<index>]= <value>``."""
-    needle = f"{name}["
-    for raw_line in output.splitlines():
-        line = raw_line.strip()
-        # simple_switch_CLI emits lines prefixed with "RuntimeCmd: "; strip.
-        if line.startswith("RuntimeCmd:"):
-            line = line[len("RuntimeCmd:") :].strip()
-        if line.startswith(needle):
-            eq = line.find("=")
-            if eq == -1:
-                continue
-            value_text = line[eq + 1 :].strip()
-            try:
-                return int(value_text)
-            except ValueError as exc:
-                raise P4RuntimeError(
-                    f"register_read {name}[{index}]: could not parse value {value_text!r}"
-                ) from exc
-    raise P4RuntimeError(f"register_read {name}[{index}]: no value line in output: {output!r}")
-
-
-def _parse_register_read_array(output: str, name: str, size: int) -> list[int]:
-    """Parse ``register_read <name>`` output: ``<name>= v0, v1, v2, ...``."""
-    needle = f"{name}="
-    for raw_line in output.splitlines():
-        line = raw_line.strip()
-        if line.startswith("RuntimeCmd:"):
-            line = line[len("RuntimeCmd:") :].strip()
-        if line.startswith(needle):
-            value_text = line[len(needle) :].strip()
-            try:
-                values = [int(v.strip()) for v in value_text.split(",") if v.strip()]
-            except ValueError as exc:
-                raise P4RuntimeError(
-                    f"register_read {name}: could not parse values from {value_text!r}"
-                ) from exc
-            if len(values) != size:
-                raise P4RuntimeError(
-                    f"register_read {name}: expected {size} cells, got {len(values)}"
-                )
-            return values
-    raise P4RuntimeError(f"register_read {name}: no value line in output: {output!r}")
-
-
 class P4RuntimeClient:
     """gRPC client for a single P4Runtime device.
 
@@ -145,7 +100,6 @@ class P4RuntimeClient:
         election_id: tuple[int, int] = (1, 0),
         role: str | None = None,
         channel_options: Sequence[tuple[str, object]] | None = None,
-        thrift_address: tuple[str, int] | None = None,
     ) -> None:
         self._target = target
         self._device_id = int(device_id)
@@ -155,7 +109,6 @@ class P4RuntimeClient:
         self._channel_options: list[tuple[str, Any]] = (
             list(channel_options) if channel_options is not None else list(_DEFAULT_CHANNEL_OPTIONS)
         )
-        self._thrift_address = thrift_address
 
         self._channel: Any = None
         self._stub: Any = None
@@ -565,8 +518,8 @@ class P4RuntimeClient:
         ``VERIFY`` validates the candidate and retains the current P4Info index.
         ``COMMIT`` uses the configuration already saved on the switch and reads
         back its P4Info. The file arguments are only used for other actions.
-        The push waits for this client's in-flight table and counter
-        operations. The timeout applies to each RPC.
+        The push waits for this client's in-flight table, counter, and
+        register operations. The timeout applies to each RPC.
 
         The client raises ``ConnectionError`` if the channel closes before
         dispatch or a successful reply arrives after disconnection.
@@ -1183,14 +1136,6 @@ class P4RuntimeClient:
 
     # Registers ----------------------------------------------------------
 
-    # BMv2's P4Runtime backend currently returns UNIMPLEMENTED for RegisterEntry
-    # over gRPC ("Register reads are not supported yet" in libpifeproto). The
-    # P4Runtime contract is honored at the Python API surface — same method
-    # names and semantics — but the implementation delegates to BMv2's Thrift
-    # control channel via ``simple_switch_CLI``. Targets with a compliant
-    # P4Runtime RegisterEntry implementation can be migrated by swapping the
-    # transport here without changing the public API.
-
     def write_register(
         self,
         name: str,
@@ -1199,45 +1144,32 @@ class P4RuntimeClient:
         *,
         timeout: float = 5.0,
     ) -> None:
-        """Write a single cell of a P4 register.
+        """Write one `bit<W>` cell using P4Runtime `RegisterEntry` with `MODIFY`.
 
         Args:
-            name: Fully qualified P4 register name
-                (e.g. ``MyIngress.switch_id``).
-            index: Cell index in the register array. Must be in range
-                ``[0, size)``.
-            value: Integer value to write. Must fit in the register's
-                bitwidth.
+            name: Fully qualified P4 register name, such as `MyIngress.switch_id`.
+            index: Integer cell index in `[0, size)`.
+            value: Unsigned integer that fits the cell width.
+            timeout: Deadline for the Write RPC in seconds.
 
         Raises:
-            NoSuchRegisterError: if the register doesn't exist.
-            EncodingError: if ``index`` is out of range or ``value``
-                exceeds the register's bitwidth.
-            ConnectionError: if the connection closes during preparation.
-            P4RuntimeError: if the underlying control channel returns
-                an error, no Thrift address is configured, or P4Info changes
-                during preparation.
+            NoSuchRegisterError: The register is absent from the current P4Info.
+            EncodingError: The index, value, or register type is invalid.
+            NotPrimaryError: The controller lacks permission to write.
+            ConnectionError: The connection closed during preparation.
+            P4RuntimeError: P4Info changed during preparation or the RPC failed.
         """
         stub, p4info = self._indexed_context()
-        spec = p4info.register_by_name(name)
-        if not 0 <= int(index) < spec.size:
-            raise EncodingError(f"register {name!r} index {index} out of range [0, {spec.size})")
-        # Force bitwidth validation. Result bytes are unused — the Thrift
-        # CLI takes a decimal integer.
-        encode_value(int(value), spec.bitwidth)
-        self._run_register_command(
-            stub,
-            p4info,
-            f"register_write {name} {int(index)} {int(value)}",
-            timeout=timeout,
-            op_description=f"register_write {name}[{index}]",
+        request = register_write_request(
+            p4info.register_by_name(name),
+            index,
+            value,
+            device_id=self._device_id,
+            election_id=self.election_id,
+            role=self._role_name,
         )
-        logger.debug(
-            "BMv2 thrift register_write %s[%d] = %d (bitwidth=%d)",
-            name,
-            int(index),
-            int(value),
-            spec.bitwidth,
+        self._write_indexed_request(
+            stub, p4info, request, timeout=timeout, operation="register write"
         )
 
     def read_register(
@@ -1247,112 +1179,41 @@ class P4RuntimeClient:
         *,
         timeout: float = 5.0,
     ) -> int | list[int]:
-        """Read a P4 register.
+        """Read a `bit<W>` register by its fully qualified name over P4Runtime.
 
         Args:
             name: Fully qualified P4 register name.
-            index: Cell index, or ``None`` to read every cell.
+            index: Integer cell index in `[0, size)`, or `None` to read all cells.
+            timeout: Deadline for the entire Read RPC in seconds.
 
         Returns:
-            If ``index`` is given: the integer value of that cell.
-            If ``index`` is ``None``: a list of integers indexed by
-            position ``[0, size)``. Cells default to ``0`` (BMv2
-            initializes register elements to zero).
+            One unsigned integer when an index is given, otherwise a list
+            of unsigned integers in index order.
 
         Raises:
-            NoSuchRegisterError: if the register doesn't exist.
-            EncodingError: if ``index`` is out of range.
-            ConnectionError: if the connection closes during preparation.
-            P4RuntimeError: if the underlying control channel returns
-                an error, no Thrift address is configured, or P4Info changes
-                during preparation.
+            NoSuchRegisterError: The register is absent from the current P4Info.
+            EncodingError: The index, register type, or cell encoding is invalid.
+            ConnectionError: The connection closed during preparation or reading.
+            P4RuntimeError: P4Info changed, the RPC failed, or the response
+                contains missing, duplicate, or unexpected cells.
         """
         stub, p4info = self._indexed_context()
-        spec = p4info.register_by_name(name)
-        if index is not None and not 0 <= int(index) < spec.size:
-            raise EncodingError(f"register {name!r} index {index} out of range [0, {spec.size})")
-        if index is not None:
-            output = self._run_register_command(
-                stub,
-                p4info,
-                f"register_read {name} {int(index)}",
-                timeout=timeout,
-                op_description=f"register_read {name}[{index}]",
-            )
-            return _parse_register_read_single(output, name, int(index))
-        output = self._run_register_command(
-            stub,
-            p4info,
-            f"register_read {name}",
-            timeout=timeout,
-            op_description=f"register_read {name}",
+        read = RegisterRead(
+            p4info.register_by_name(name), index, device_id=self._device_id, role=self._role_name
         )
-        return _parse_register_read_array(output, name, spec.size)
-
-    def _run_register_command(
-        self,
-        stub: Any,
-        p4info: P4InfoIndex,
-        command: str,
-        *,
-        timeout: float,
-        op_description: str,
-    ) -> str:
-        # The CLI opens its own connection, so keep this client's connection
-        # and pipeline stable until the command completes.
-        with self._pipeline_lock, self._pipeline_state.access(), self._teardown_lock:
-            self._require_same_indexed_context(stub, p4info, operation="register operation")
-            return self._run_thrift_cli(command, timeout=timeout, op_description=op_description)
-
-    def _run_thrift_cli(
-        self,
-        command: str,
-        *,
-        timeout: float,
-        op_description: str,
-    ) -> str:
-        """Run a single command against ``simple_switch_CLI`` and return stdout."""
-        if self._thrift_address is None:
-            raise P4RuntimeError(
-                "register operations require a Thrift sidecar address; "
-                f"construct P4RuntimeClient with thrift_address=(host, port). "
-                f"Operation: {op_description}"
-            )
-        host, port = self._thrift_address
-        import subprocess
-
-        try:
-            result = subprocess.run(
-                [
-                    "simple_switch_CLI",
-                    "--thrift-ip",
-                    str(host),
-                    "--thrift-port",
-                    str(int(port)),
-                ],
-                input=command + "\n",
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-            )
-        except FileNotFoundError as exc:
-            raise P4RuntimeError(
-                "simple_switch_CLI not found on PATH; required for register operations"
-            ) from exc
-        except subprocess.TimeoutExpired as exc:
-            raise P4RuntimeError(
-                f"{op_description} timed out after {timeout}s against thrift {host}:{port}"
-            ) from exc
-        combined = result.stdout + result.stderr
-        if result.returncode != 0:
-            raise P4RuntimeError(
-                f"{op_description} failed (rc={result.returncode}): {combined.strip()}"
-            )
-        for line in combined.splitlines():
-            stripped = line.strip()
-            if stripped.startswith("Error:") or "Invalid" in stripped:
-                raise P4RuntimeError(f"{op_description}: {stripped}")
-        return result.stdout
+        with self._indexed_operation(stub, p4info, operation="register read"):
+            try:
+                for response in stub.Read(read.request, timeout=timeout):
+                    read.add(response)
+            except grpc.RpcError as exc:
+                raise self._translate_rpc_error(exc) from exc
+            except (P4RuntimeError, ValueError):
+                with self._teardown_lock:
+                    self._require_same_indexed_context(stub, p4info, operation="register read")
+                raise
+            with self._teardown_lock:
+                self._require_same_indexed_context(stub, p4info, operation="register read")
+            return read.result()
 
     # Multicast groups ---------------------------------------------------
 

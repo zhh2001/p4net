@@ -8,6 +8,8 @@ description: 读取两台交换机插入的 INT 遥测头，估算报文到达�
 
 ## 跑起来
 
+本示例通过同步客户端设置交换机 ID。启动前请核对所用 P4Net 版本的[寄存器访问要求](../getting-started/installation.md#register-access)。
+
 在第一个终端中，从仓库根目录启动拓扑。
 
 ```sh

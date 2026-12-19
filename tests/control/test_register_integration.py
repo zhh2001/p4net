@@ -1,8 +1,4 @@
-"""End-to-end test for P4RuntimeClient.write_register and read_register.
-
-Brings up a single-switch topology compiled from
-``tests/fixtures/p4/register_demo.p4`` and exercises the new register API
-against the real BMv2 + gRPC stack.
+"""Exercise synchronous RegisterEntry operations on simple_switch_grpc.
 
 Run with:
 
@@ -21,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from p4net import Network
-from p4net.control import EncodingError, NoSuchRegisterError
+from p4net.control import EncodingError, NoSuchRegisterError, NotPrimaryError, P4RuntimeClient
 from p4net.topo import Topology
 
 pytestmark = [
@@ -76,6 +72,43 @@ def test_write_then_read_individual_cells(tmp_path: Path) -> None:
         net.stop()
 
 
+def test_wide_register_without_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    net, s1 = _bring_up(tmp_path)
+    try:
+        client = net.switch(s1).client
+        name = "MyIngress.wide_register"
+        high = (1 << 159) | 0xCAFE
+        with monkeypatch.context() as env:
+            env.setenv("PATH", str(tmp_path))
+            client.write_register(name, 0, high)
+            client.write_register(name, 1, 17)
+            assert client.read_register(name, 0) == high
+            assert client.read_register(name) == [high, 17]
+            client.write_register(name, 0, 0)
+            assert client.read_register(name) == [0, 17]
+    finally:
+        net.stop()
+
+
+def test_register_writes_require_primary(tmp_path: Path) -> None:
+    net, s1 = _bring_up(tmp_path)
+    try:
+        client = net.switch(s1).client
+        name = "MyIngress.test_register"
+        client.write_register(name, 0, 17)
+        with P4RuntimeClient(
+            client.target, client.device_id, election_id=(client.election_id[0] + 1, 0)
+        ) as primary:
+            primary.get_pipeline_config()
+            with pytest.raises(NotPrimaryError):
+                client.write_register(name, 0, 99)
+            assert primary.read_register(name, 0) == 17
+            primary.write_register(name, 0, 42)
+            assert client.read_register(name, 0) == 42
+    finally:
+        net.stop()
+
+
 def test_write_then_read_full_array(tmp_path: Path) -> None:
     """Write 3 cells, read the whole array back; unwritten cells are zero."""
     net, s1 = _bring_up(tmp_path)
@@ -93,8 +126,6 @@ def test_write_then_read_full_array(tmp_path: Path) -> None:
         for idx in range(16):
             if idx not in writes:
                 assert out[idx] == 0, f"cell {idx} should be zero, got {out[idx]}"
-        # Stash for the report.
-        (tmp_path / "register_readback.txt").write_text(repr(out))
     finally:
         net.stop()
 

@@ -19,7 +19,7 @@ P4Net is designed from the ground up for programmable data planes rather than ex
 
 - **P4-native architecture.** Treat the forwarding pipeline itself as an experimental variable. Define custom protocols, packet processing logic, and stateful behavior through P4.
 - **Start an experiment with one command.** With p4c and BMv2 installed, `sudo p4net topology.py` compiles the P4 programs, brings up the topology, and installs the pipelines through P4Runtime.
-- **Integrated control plane.** Program tables, read counters, and handle PacketIn and PacketOut through the built-in P4Runtime client.
+- **Integrated control plane.** Program tables, access registers, read counters, and handle PacketIn and PacketOut through the built-in client.
 - **External controller integration.** Connect your own P4Runtime controller for independent control-plane development. See [Using an external controller](https://zhh2001.github.io/p4net/cli/#using-an-external-controller).
 - **Interactive experimentation.** Inspect and program switches, execute host commands, and diagnose network behavior through a unified CLI.
 - **Reusable experiment setups.** Use the same topology and `setup(net)` function for interactive debugging and automated Python tests.
@@ -32,10 +32,12 @@ See the [architecture documentation](https://zhh2001.github.io/p4net/architectur
 
 - Linux kernel 5.4 or later
 - Python 3.10 or later
-- BMv2 (`simple_switch_grpc`)
+- BMv2 (`simple_switch_grpc` with Thrift enabled for network startup)
 - P4 compiler (`p4c`) for local P4 compilation
 - Required [Linux networking tools](https://zhh2001.github.io/p4net/getting-started/installation/#required-external-tools)
 - Root privileges for network orchestration
+
+In the 2.0 development checkout, synchronous register access requires BMv2 1.15.9 or later and PI 0.1.7 or later. See the [register requirements](https://zhh2001.github.io/p4net/getting-started/installation/#register-access) for differences from the published 1.x package.
 
 ## Installation
 

@@ -23,6 +23,21 @@ description: p4net 公开接口的稳定性等级、弃用规则和各包分类�
 
 例如，1.2 中弃用的接口在 1.3 中仍可使用。暂定 API 最早可在 1.4 中移除或进行不兼容变更。稳定 API 也要完成这个周期，但只能在下一个主版本中移除或进行不兼容变更。实验性 API 不要求经过这一周期。
 
+## 2.0 开发版的同步寄存器访问 { #register-migration }
+
+2.0 迁移对同步寄存器访问作一项例外处理，省去两个次版本的弃用警告期。已发布的 1.x 接口保持不变。
+
+自行构造 `P4RuntimeClient` 时，删除 `thrift_address` 参数。同步客户端通过 P4Runtime `RegisterEntry` 读写 `bit<W>` 类型的寄存器。索引传入整数，写入值传入非负整数。失去主控权后再写入会抛出 `NotPrimaryError`。请求失败时不会改用 Thrift 重试。工具链版本见 [BMv2 和 PI 要求](getting-started/installation.md#register-access)。
+
+方法签名和返回类型保持不变。例如，加载 [INT 示例](examples/int.md)的流水线后，可以在 `setup(net)` 中使用交换机的客户端。
+
+```python
+client = net.switch("s1").client
+client.write_register("MyIngress.switch_id", index=0, value=1)
+assert client.read_register("MyIngress.switch_id", index=0) == 1
+assert client.read_register("MyIngress.switch_id") == [1]
+```
+
 ## 异步客户端
 
 `AsyncP4RuntimeClient`、`AsyncOperationCancelledError` 和 `RunningSwitch.async_client` 在 1.6.0 中以暂定 API 引入，1.7.0 起属于稳定 API，遵循相同的兼容规则。
@@ -62,7 +77,7 @@ description: p4net 公开接口的稳定性等级、弃用规则和各包分类�
 | `AsyncOperationCancelledError` | 稳定，自 1.7 起 | 异步客户端的取消异常，继承 `P4RuntimeError`。具体触发条件见[异步指南](async-client.md#错误超时与取消)。 |
 | 两种客户端的 `set_default_action()`、`get_default_action()`、`reset_default_action()` | 稳定 | 设置、读取和恢复查表未命中时执行的动作。详见[表的默认动作](async-client.md#表的默认动作)。 |
 | `P4RuntimeClient.read_counter`、`P4RuntimeClient.reset_counter` | 稳定 | 读取或重置间接计数器单元。BMv2 按 P4Info 中的计数单位清零对应字段。 |
-| `P4RuntimeClient.read_register`、`P4RuntimeClient.write_register`、`AsyncP4RuntimeClient.read_register`、`AsyncP4RuntimeClient.write_register` | 稳定 | 通过 BMv2 的 Thrift 服务和 `simple_switch_CLI` 读取寄存器单元或数组、写入单个单元。 |
+| `P4RuntimeClient.read_register`、`P4RuntimeClient.write_register`、`AsyncP4RuntimeClient.read_register`、`AsyncP4RuntimeClient.write_register` | 稳定 | 读单元返回整数，读整个数组返回按索引排列的列表。每次写入一个单元。见[同步客户端迁移说明](#register-migration)。 |
 | 自动生成选举 ID 的策略 | 暂定 | `Network` 的内置客户端和未显式指定 ID 的异步客户端使用毫秒时间戳。直接创建的同步客户端默认使用 `(1, 0)`。显式传入的 `(high, low)` 参数格式保持稳定。 |
 | `P4InfoIndex` | 稳定 | P4Info 加载、表/动作/计数器/寄存器查询、匹配和动作编码，以及控制器元数据处理。下方单列的格式化方法有自己的等级。 |
 | `P4InfoIndex.decode_match` | 暂定 | 按 P4Info 字段位宽格式化匹配值：32 位为 IPv4，48 位为 MAC，128 位为 IPv6，其他位宽为十进制。 |

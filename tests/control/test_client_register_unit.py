@@ -1,9 +1,4 @@
-"""Unit tests for `P4RuntimeClient.write_register` and `read_register`.
-
-The register methods talk to BMv2's Thrift control channel via the
-``simple_switch_CLI`` subprocess; gRPC is mocked for the connection
-handshake, and ``subprocess.run`` is mocked for the actual register call.
-"""
+"""Synchronous RegisterEntry requests, stream decoding and client lifecycle."""
 
 from __future__ import annotations
 
@@ -15,7 +10,9 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
+import grpc
 import pytest
+from google.rpc import code_pb2, status_pb2
 from p4.config.v1 import p4info_pb2
 from p4.v1 import p4runtime_pb2
 from pytest_mock import MockerFixture
@@ -25,13 +22,13 @@ from p4net.control import (
     ConnectionError,
     EncodingError,
     NoSuchRegisterError,
+    NotPrimaryError,
     P4RuntimeClient,
     P4RuntimeError,
 )
 
-# ---------------------------------------------------------------------------
-# Fake gRPC plumbing (mirrors test_client_unit.py).
-# ---------------------------------------------------------------------------
+NAME = "MyIngress.test_register"
+REGISTER_ID = 0x16000001
 
 
 class FakeStreamCall:
@@ -87,279 +84,279 @@ def _build_p4info_with_register(
 ) -> p4info_pb2.P4Info:
     p = p4info_pb2.P4Info()
     r = p.registers.add()
-    r.preamble.id = 4001
-    r.preamble.name = "MyIngress.test_register"
+    r.preamble.id = REGISTER_ID
+    r.preamble.name = NAME
     r.type_spec.bitstring.bit.bitwidth = bitwidth
     r.size = size
     return p
 
 
-@pytest.fixture
-def patched_grpc(mocker: MockerFixture) -> dict[str, Any]:
-    chan = MagicMock(name="grpc-channel")
-    stub = MagicMock(name="P4RuntimeStub")
+def _stub() -> MagicMock:
     stream = FakeStreamCall()
+    stream.responses.put(_make_arbitration_response(7, (12, 34)))
+    stub = MagicMock()
 
     def stream_channel(request_iter: Iterator[Any]) -> FakeStreamCall:
         stream.attach_request_iter(request_iter)
         return stream
 
-    stub.StreamChannel = MagicMock(side_effect=stream_channel)
-    mocker.patch("p4net.control.client.grpc.insecure_channel", return_value=chan)
-    mocker.patch(
-        "p4net.control.client.p4runtime_pb2_grpc.P4RuntimeStub",
-        return_value=stub,
-    )
-    return {"channel": chan, "stub": stub, "stream": stream}
+    stub.StreamChannel.side_effect = stream_channel
+    return stub
 
 
 @pytest.fixture
-def connected_client(
-    patched_grpc: dict[str, Any], tmp_path: Path
-) -> tuple[P4RuntimeClient, dict[str, Any], Path, Path]:
-    stream: FakeStreamCall = patched_grpc["stream"]
-    stream.responses.put(_make_arbitration_response(0, (1, 0)))
-    client = P4RuntimeClient(
-        "127.0.0.1:50051",
-        device_id=0,
-        thrift_address=("127.0.0.1", 9090),
+def client(tmp_path: Path, mocker: MockerFixture) -> Iterator[P4RuntimeClient]:
+    mocker.patch("p4net.control.client.grpc.insecure_channel", return_value=MagicMock())
+    mocker.patch(
+        "p4net.control.client.p4runtime_pb2_grpc.P4RuntimeStub", side_effect=lambda _: _stub()
     )
-    client.connect(timeout=2.0)
-    p4info = _build_p4info_with_register(bitwidth=32, size=16)
-    p4info_path = tmp_path / "p.p4info.txtpb"
-    from google.protobuf import text_format
-
-    p4info_path.write_text(text_format.MessageToString(p4info))
-    json_path = tmp_path / "p.json"
-    json_path.write_bytes(b'{"fake":"json"}')
-    return client, patched_grpc, p4info_path, json_path
+    (tmp_path / "pipeline.json").write_bytes(b"{}")
+    with P4RuntimeClient("localhost:50051", 7, election_id=(12, 34), role="lab") as client:
+        _push(client, tmp_path)
+        yield client
 
 
-def _push_pipeline(
-    bundle: tuple[P4RuntimeClient, dict[str, Any], Path, Path],
-) -> P4RuntimeClient:
-    client, grpc_mocks, p4info_path, json_path = bundle
-    grpc_mocks["stub"].SetForwardingPipelineConfig = MagicMock(return_value=MagicMock())
-    client.set_pipeline_config(bmv2_json=json_path, p4info=p4info_path, timeout=2.0)
-    return client
+def _push(client: P4RuntimeClient, tmp_path: Path, *, bitwidth: int = 32) -> None:
+    info = tmp_path / "pipeline.p4info.txtpb"
+    info.write_text(str(_build_p4info_with_register(bitwidth=bitwidth)))
+    client.set_pipeline_config(bmv2_json=tmp_path / "pipeline.json", p4info=info)
 
 
-# ---------------------------------------------------------------------------
-# Helper: patch subprocess.run for the Thrift CLI shell-out.
-# ---------------------------------------------------------------------------
+def _response(*cells: tuple[int, bytes]) -> Any:
+    response = p4runtime_pb2.ReadResponse()
+    for i, data in cells:
+        entry = response.entities.add().register_entry
+        entry.register_id = REGISTER_ID
+        entry.index.index = i
+        entry.data.bitstring = data
+    return response
 
 
-def _patch_thrift_cli(mocker: MockerFixture, stdout: str, returncode: int = 0) -> MagicMock:
-    """Replace subprocess.run with a stub that returns ``stdout`` / ``returncode``."""
-
-    def fake_run(*args: Any, **kwargs: Any) -> Any:
-        return MagicMock(stdout=stdout, stderr="", returncode=returncode)
-
-    return mocker.patch("subprocess.run", side_effect=fake_run)
-
-
-# ---------------------------------------------------------------------------
-# write_register
-# ---------------------------------------------------------------------------
-
-
-def test_write_register_shells_out_with_correct_command(
-    connected_client: tuple[P4RuntimeClient, dict[str, Any], Path, Path],
-    mocker: MockerFixture,
+@pytest.mark.parametrize(
+    ("index", "value", "encoded"),
+    [(0, 0, b"\x00"), (3, 0xCAFE, b"\xca\xfe"), (15, 2**32 - 1, b"\xff" * 4)],
+)
+def test_write_register_modify(
+    client: P4RuntimeClient, index: int, value: int, encoded: bytes
 ) -> None:
-    client = _push_pipeline(connected_client)
-    run = _patch_thrift_cli(mocker, stdout="RuntimeCmd:\n")
-    try:
-        client.write_register("MyIngress.test_register", index=3, value=0xCAFE)
-        argv = run.call_args.args[0]
-        assert argv[0] == "simple_switch_CLI"
-        assert "--thrift-port" in argv
-        assert "9090" in argv
-        # stdin carries the register_write command in decimal form.
-        stdin = run.call_args.kwargs["input"]
-        assert stdin.strip() == "register_write MyIngress.test_register 3 51966"
-    finally:
-        client.disconnect()
+    client.write_register(NAME, index, value, timeout=1.25)
+    request = client._stub.Write.call_args.args[0]
+    client._stub.Write.assert_called_once_with(request, timeout=1.25)
+    assert (request.device_id, request.role) == (7, "lab")
+    assert (request.election_id.high, request.election_id.low) == (12, 34)
+    (update,) = request.updates
+    assert update.type == p4runtime_pb2.Update.MODIFY
+    entry = update.entity.register_entry
+    assert entry.register_id == REGISTER_ID
+    assert entry.HasField("index") and entry.index.index == index
+    assert entry.data.bitstring == encoded
 
 
-def test_write_register_index_out_of_range_raises(
-    connected_client: tuple[P4RuntimeClient, dict[str, Any], Path, Path],
-    mocker: MockerFixture,
+@pytest.mark.parametrize("index", [0, 5, 15])
+def test_read_register_cell(client: P4RuntimeClient, index: int) -> None:
+    client._stub.Read.return_value = [_response((index, b"\xbe\xef"))]
+    assert client.read_register(NAME, index, timeout=2.5) == 0xBEEF
+    request = client._stub.Read.call_args.args[0]
+    client._stub.Read.assert_called_once_with(request, timeout=2.5)
+    assert (request.device_id, request.role) == (7, "lab")
+    (entity,) = request.entities
+    entry = entity.register_entry
+    assert entry.register_id == REGISTER_ID
+    assert entry.HasField("index") and entry.index.index == index
+    assert not entry.HasField("data")
+
+
+def test_read_array_orders_cells_across_responses(client: P4RuntimeClient) -> None:
+    cells = [(i, bytes([i])) for i in reversed(range(16))]
+    client._stub.Read.return_value = iter([_response(*cells[:6]), _response(*cells[6:])])
+    assert client.read_register(NAME) == list(range(16))
+    request = client._stub.Read.call_args.args[0]
+    client._stub.Read.assert_called_once_with(request, timeout=5.0)
+    (entity,) = request.entities
+    assert entity.register_entry.register_id == REGISTER_ID
+    assert not entity.register_entry.HasField("index")
+
+
+@pytest.mark.parametrize("index", [-1, 16, True, 2.5, "0"])
+def test_invalid_index_rejected_locally(client: P4RuntimeClient, index: Any) -> None:
+    with pytest.raises(EncodingError, match="index"):
+        client.write_register(NAME, index, 1)
+    with pytest.raises(EncodingError, match="index"):
+        client.read_register(NAME, index)
+    client._stub.Read.assert_not_called()
+    client._stub.Write.assert_not_called()
+
+
+def test_write_never_omits_index(client: P4RuntimeClient) -> None:
+    with pytest.raises(EncodingError, match="index"):
+        client.write_register(NAME, None, 5)  # type: ignore[arg-type]
+    client._stub.Write.assert_not_called()
+
+
+@pytest.mark.parametrize("value", [-1, 2**32, True, 2.5, "2"])
+def test_invalid_value_rejected_locally(client: P4RuntimeClient, value: Any) -> None:
+    with pytest.raises(EncodingError):
+        client.write_register(NAME, 0, value)
+    client._stub.Write.assert_not_called()
+
+
+def test_non_byte_aligned_register(client: P4RuntimeClient, tmp_path: Path) -> None:
+    _push(client, tmp_path, bitwidth=9)
+    client.write_register(NAME, 0, 511)
+    entry = client._stub.Write.call_args.args[0].updates[0].entity.register_entry
+    assert entry.data.bitstring == b"\x01\xff"
+    client._stub.Read.return_value = [_response((0, b"\x02\x00"))]
+    with pytest.raises(EncodingError, match="does not fit"):
+        client.read_register(NAME, 0)
+
+
+def test_unsupported_register_type(client: P4RuntimeClient, tmp_path: Path) -> None:
+    info = _build_p4info_with_register()
+    info.registers[0].type_spec.bitstring.int.bitwidth = 16
+    path = tmp_path / "signed.p4info.txtpb"
+    path.write_text(str(info))
+    client.set_pipeline_config(bmv2_json=tmp_path / "pipeline.json", p4info=path)
+    with pytest.raises(EncodingError, match="bit<W>"):
+        client.read_register(NAME)
+    with pytest.raises(EncodingError, match="bit<W>"):
+        client.write_register(NAME, 0, 7)
+    client._stub.Read.assert_not_called()
+    client._stub.Write.assert_not_called()
+
+
+def test_no_such_register(client: P4RuntimeClient) -> None:
+    with pytest.raises(NoSuchRegisterError, match="no register named 'missing'"):
+        client.write_register("missing", 0, 1)
+    with pytest.raises(NoSuchRegisterError, match="no register named 'missing'"):
+        client.read_register("missing")
+    client._stub.Read.assert_not_called()
+    client._stub.Write.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("issue", "message"),
+    [
+        ("absent", "missing register cell"),
+        ("wrong kind", "unexpected entity"),
+        ("wrong id", "unexpected entity"),
+        ("no index", "missing index"),
+        ("wrong cell", "unexpected index"),
+        ("no data", "missing bitstring"),
+        ("wrong type", "missing bitstring"),
+        ("empty", "missing bitstring"),
+        ("overflow", "too wide"),
+    ],
+)
+def test_invalid_cell_response(client: P4RuntimeClient, issue: str, message: str) -> None:
+    response = _response((0, b"\x01"))
+    entity = response.entities[0]
+    entry = entity.register_entry
+    if issue == "wrong kind":
+        entity.counter_entry.counter_id = 123
+    elif issue == "wrong id":
+        entry.register_id += 1
+    elif issue == "no index":
+        entry.ClearField("index")
+    elif issue == "wrong cell":
+        entry.index.index = 1
+    elif issue == "no data":
+        entry.ClearField("data")
+    elif issue == "wrong type":
+        entry.data.bool = True
+    elif issue == "empty":
+        entry.data.bitstring = b""
+    elif issue == "overflow":
+        entry.data.bitstring = b"\xff" * 5
+    client._stub.Read.return_value = [] if issue == "absent" else [response]
+    with pytest.raises(P4RuntimeError, match=message):
+        client.read_register(NAME, 0)
+
+
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        ([], "expected 16 cells, got 1"),
+        ([(0, b"\x02")], "duplicate index"),
+        ([(16, b"\x02")], "unexpected index"),
+        ([(-1, b"\x02")], "unexpected index"),
+    ],
+)
+def test_invalid_array_response(
+    client: P4RuntimeClient, extra: list[tuple[int, bytes]], message: str
 ) -> None:
-    client = _push_pipeline(connected_client)
-    run = _patch_thrift_cli(mocker, stdout="")
-    try:
-        with pytest.raises(EncodingError, match=r"out of range \[0, 16\)"):
-            client.write_register("MyIngress.test_register", index=16, value=0)
-        run.assert_not_called()
-    finally:
-        client.disconnect()
+    client._stub.Read.return_value = [_response((0, b"\x01")), _response(*extra)]
+    with pytest.raises(P4RuntimeError, match=message):
+        client.read_register(NAME)
 
 
-def test_write_register_value_exceeds_bitwidth_raises(
-    connected_client: tuple[P4RuntimeClient, dict[str, Any], Path, Path],
-    mocker: MockerFixture,
+@pytest.mark.parametrize(
+    ("status_code", "error_type"),
+    [
+        (code_pb2.PERMISSION_DENIED, NotPrimaryError),
+        (code_pb2.UNIMPLEMENTED, P4RuntimeError),
+        (code_pb2.DEADLINE_EXCEEDED, P4RuntimeError),
+    ],
+)
+@pytest.mark.parametrize("wrapped", [True, False])
+def test_write_error_no_retry(
+    client: P4RuntimeClient, status_code: int, error_type: type[P4RuntimeError], wrapped: bool
 ) -> None:
-    client = _push_pipeline(connected_client)
-    run = _patch_thrift_cli(mocker, stdout="")
-    try:
-        with pytest.raises(EncodingError, match="does not fit in 32 bits"):
-            client.write_register("MyIngress.test_register", index=0, value=2**32)
-        run.assert_not_called()
-    finally:
-        client.disconnect()
+    error = grpc.RpcError()
+    code = grpc.StatusCode[code_pb2.Code.Name(status_code)]
+    error.code = lambda: grpc.StatusCode.UNKNOWN if wrapped else code
+    error.details = lambda: ""
+    if wrapped:
+        status = status_pb2.Status(code=code_pb2.UNKNOWN)
+        status.details.add().Pack(p4runtime_pb2.Error(canonical_code=status_code))
+        error.trailing_metadata = lambda: (("grpc-status-details-bin", status.SerializeToString()),)
+    client._stub.Write.side_effect = error
+    with pytest.raises(error_type) as raised:
+        client.write_register(NAME, 0, 7)
+    assert raised.value.__cause__ is error
+    if error_type is P4RuntimeError:
+        assert code.name in str(raised.value)
+    assert client.is_connected()
+    client._stub.Write.assert_called_once()
 
 
-def test_write_register_unknown_name_raises(
-    connected_client: tuple[P4RuntimeClient, dict[str, Any], Path, Path],
-) -> None:
-    client = _push_pipeline(connected_client)
-    try:
-        with pytest.raises(NoSuchRegisterError, match="no register named 'missing'"):
-            client.write_register("missing", index=0, value=0)
-    finally:
-        client.disconnect()
+def test_read_error_after_partial_response(client: P4RuntimeClient) -> None:
+    error = grpc.RpcError()
+    error.code = lambda: grpc.StatusCode.UNIMPLEMENTED
+    error.details = lambda: "Register reads are not supported yet"
 
+    def read() -> Iterator[Any]:
+        yield _response((0, b"\x00"))
+        raise error
 
-def test_write_register_without_thrift_address_raises(
-    patched_grpc: dict[str, Any], tmp_path: Path
-) -> None:
-    """A client constructed without thrift_address can't reach BMv2 for registers."""
-    stream: FakeStreamCall = patched_grpc["stream"]
-    stream.responses.put(_make_arbitration_response(0, (1, 0)))
-    client = P4RuntimeClient("127.0.0.1:50051", device_id=0)
-    client.connect(timeout=2.0)
-    try:
-        # Push pipeline so the index is loaded.
-        p4info = _build_p4info_with_register()
-        p4info_path = tmp_path / "p.p4info.txtpb"
-        from google.protobuf import text_format
-
-        p4info_path.write_text(text_format.MessageToString(p4info))
-        json_path = tmp_path / "p.json"
-        json_path.write_bytes(b'{"fake":"json"}')
-        patched_grpc["stub"].SetForwardingPipelineConfig = MagicMock(return_value=MagicMock())
-        client.set_pipeline_config(bmv2_json=json_path, p4info=p4info_path, timeout=2.0)
-        with pytest.raises(P4RuntimeError, match="require a Thrift sidecar address"):
-            client.write_register("MyIngress.test_register", index=0, value=1)
-    finally:
-        client.disconnect()
-
-
-# ---------------------------------------------------------------------------
-# read_register
-# ---------------------------------------------------------------------------
-
-
-def test_read_register_single_index_returns_int(
-    connected_client: tuple[P4RuntimeClient, dict[str, Any], Path, Path],
-    mocker: MockerFixture,
-) -> None:
-    client = _push_pipeline(connected_client)
-    _patch_thrift_cli(
-        mocker,
-        stdout="RuntimeCmd: MyIngress.test_register[5]= 48879\nRuntimeCmd:\n",
-    )
-    try:
-        out = client.read_register("MyIngress.test_register", index=5)
-        assert out == 48879
-    finally:
-        client.disconnect()
-
-
-def test_read_register_no_index_returns_full_list(
-    connected_client: tuple[P4RuntimeClient, dict[str, Any], Path, Path],
-    mocker: MockerFixture,
-) -> None:
-    client = _push_pipeline(connected_client)
-    _patch_thrift_cli(
-        mocker,
-        stdout=(
-            "RuntimeCmd: MyIngress.test_register= 10, 0, 0, 30, 0, 0, 0, 70, "
-            "0, 0, 0, 0, 0, 0, 0, 0\nRuntimeCmd:\n"
-        ),
-    )
-    try:
-        out = client.read_register("MyIngress.test_register")
-        assert isinstance(out, list)
-        assert len(out) == 16
-        assert out[0] == 10
-        assert out[3] == 30
-        assert out[7] == 70
-        assert all(out[i] == 0 for i in (1, 2, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15))
-    finally:
-        client.disconnect()
-
-
-def test_read_register_index_out_of_range_raises(
-    connected_client: tuple[P4RuntimeClient, dict[str, Any], Path, Path],
-    mocker: MockerFixture,
-) -> None:
-    client = _push_pipeline(connected_client)
-    run = _patch_thrift_cli(mocker, stdout="")
-    try:
-        with pytest.raises(EncodingError, match=r"out of range \[0, 16\)"):
-            client.read_register("MyIngress.test_register", index=99)
-        run.assert_not_called()
-    finally:
-        client.disconnect()
-
-
-def test_read_register_unknown_name_raises(
-    connected_client: tuple[P4RuntimeClient, dict[str, Any], Path, Path],
-) -> None:
-    client = _push_pipeline(connected_client)
-    try:
-        with pytest.raises(NoSuchRegisterError, match="no register named 'missing'"):
-            client.read_register("missing")
-    finally:
-        client.disconnect()
-
-
-def test_read_register_array_size_mismatch_raises(
-    connected_client: tuple[P4RuntimeClient, dict[str, Any], Path, Path],
-    mocker: MockerFixture,
-) -> None:
-    client = _push_pipeline(connected_client)
-    _patch_thrift_cli(mocker, stdout="RuntimeCmd: MyIngress.test_register= 1, 2, 3\n")
-    try:
-        with pytest.raises(P4RuntimeError, match="expected 16 cells, got 3"):
-            client.read_register("MyIngress.test_register")
-    finally:
-        client.disconnect()
+    client._stub.Read.return_value = read()
+    with pytest.raises(P4RuntimeError, match="UNIMPLEMENTED") as raised:
+        client.read_register(NAME)
+    assert raised.value.__cause__ is error
+    client._stub.Read.assert_called_once()
 
 
 @pytest.mark.parametrize("change", ["reconnect", "p4info"])
 @pytest.mark.parametrize(
-    ("method", "args", "stdout", "expected"),
+    ("method", "args", "expected"),
     [
-        ("write_register", (5, 17), "RuntimeCmd:\n", None),
-        ("read_register", (5,), "RuntimeCmd: MyIngress.test_register[5]= 53\n", 53),
-        (
-            "read_register",
-            (),
-            "RuntimeCmd: MyIngress.test_register= " + ", ".join(["53"] * 16) + "\n",
-            [53] * 16,
-        ),
+        ("write_register", (5, 17), None),
+        ("read_register", (5,), 53),
+        ("read_register", (), [53] * 16),
     ],
-    ids=["write", "read-cell", "read-all"],
 )
 def test_register_operations_keep_their_connection_and_p4info(
-    connected_client: tuple[P4RuntimeClient, dict[str, Any], Path, Path],
+    client: P4RuntimeClient,
+    tmp_path: Path,
     mocker: MockerFixture,
     change: str,
     method: str,
     args: tuple[int, ...],
-    stdout: str,
     expected: int | list[int] | None,
 ) -> None:
-    client = _push_pipeline(connected_client)
-    _, _, p4info_path, json_path = connected_client
-    name = "MyIngress.test_register"
+    old_stub = client._stub
     original_index = client.index
     lookup = original_index.register_by_name
     preparing, release = threading.Event(), threading.Event()
-    run = _patch_thrift_cli(mocker, stdout)
 
     def hold_lookup(register: str) -> Any:
         preparing.set()
@@ -368,84 +365,72 @@ def test_register_operations_keep_their_connection_and_p4info(
 
     mocker.patch.object(original_index, "register_by_name", side_effect=hold_lookup)
     with ThreadPoolExecutor(max_workers=1) as worker:
+        operation = getattr(client, method)
+        pending = worker.submit(operation, NAME, *args)
         try:
-            operation = getattr(client, method)
-            pending = worker.submit(operation, name, *args)
             assert preparing.wait(timeout=1.0)
             if change == "reconnect":
                 client.disconnect()
-                stream = FakeStreamCall()
-                stream.responses.put(_make_arbitration_response(0, (1, 0)))
-
-                def open_stream(requests: Iterator[Any]) -> FakeStreamCall:
-                    stream.attach_request_iter(requests)
-                    return stream
-
-                replacement = MagicMock(StreamChannel=MagicMock(side_effect=open_stream))
-                mocker.patch("p4net.control.client.grpc.insecure_channel", return_value=MagicMock())
-                mocker.patch(
-                    "p4net.control.client.p4runtime_pb2_grpc.P4RuntimeStub",
-                    return_value=replacement,
-                )
                 client.connect(timeout=1.0)
-            else:
-                p4info_path.write_text(str(_build_p4info_with_register(bitwidth=24)))
-            client.set_pipeline_config(bmv2_json=json_path, p4info=p4info_path)
-            release.set()
-
-            error = ConnectionError if change == "reconnect" else P4RuntimeError
-            message = "closed during a register" if change == "reconnect" else "P4Info changed"
-            with pytest.raises(error, match=message):
-                pending.result(timeout=1.0)
-            run.assert_not_called()
-
-            assert operation(name, *args) == expected
-            run.assert_called_once()
+            _push(client, tmp_path, bitwidth=24)
         finally:
             release.set()
-            client.disconnect()
+
+        error = ConnectionError if change == "reconnect" else P4RuntimeError
+        message = "closed during a register" if change == "reconnect" else "P4Info changed"
+        with pytest.raises(error, match=message):
+            pending.result(timeout=1.0)
+        for stub in (old_stub, client._stub):
+            stub.Read.assert_not_called()
+            stub.Write.assert_not_called()
+
+    client._stub.Read.return_value = [
+        _response(*[(i, b"\x35") for i in (range(16) if not args else [5])])
+    ]
+    assert operation(NAME, *args) == expected
 
 
-@pytest.mark.parametrize("change", ["disconnect", "pipeline"])
-def test_register_command_finishes_before_connection_or_pipeline_changes(
-    connected_client: tuple[P4RuntimeClient, dict[str, Any], Path, Path],
-    mocker: MockerFixture,
-    change: str,
+@pytest.mark.parametrize("write", [False, True])
+def test_pipeline_waits_for_register_rpc(
+    client: P4RuntimeClient, tmp_path: Path, write: bool
 ) -> None:
-    client = _push_pipeline(connected_client)
-    _, _, p4info_path, json_path = connected_client
     running, release = threading.Event(), threading.Event()
     changing, changed = threading.Event(), threading.Event()
 
-    def hold_thrift(*args: Any, **kwargs: Any) -> Any:
+    def hold_rpc(*args: Any, **kwargs: Any) -> Any:
         running.set()
         assert release.wait(timeout=3.0)
-        return MagicMock(
-            stdout="RuntimeCmd: MyIngress.test_register[5]= 53\n", stderr="", returncode=0
-        )
+        return [_response((5, b"\x35"))]
 
-    mocker.patch("subprocess.run", side_effect=hold_thrift)
-
-    def change_context() -> None:
+    def change_pipeline() -> None:
         changing.set()
-        if change == "disconnect":
-            client.disconnect()
-        else:
-            client.set_pipeline_config(bmv2_json=json_path, p4info=p4info_path)
+        _push(client, tmp_path, bitwidth=24)
         changed.set()
 
     with ThreadPoolExecutor(max_workers=2) as workers:
+        if write:
+            client._stub.Write.side_effect = hold_rpc
+            pending = workers.submit(client.write_register, NAME, 5, 12)
+        else:
+            client._stub.Read.side_effect = hold_rpc
+            pending = workers.submit(client.read_register, NAME, 5)
         try:
-            read = workers.submit(client.read_register, "MyIngress.test_register", 5)
             assert running.wait(timeout=1.0)
-            transition = workers.submit(change_context)
+            transition = workers.submit(change_pipeline)
             assert changing.wait(timeout=1.0)
             assert not changed.wait(timeout=0.1)
-            release.set()
-
-            assert read.result(timeout=1.0) == 53
-            transition.result(timeout=1.0)
-            assert changed.is_set()
         finally:
             release.set()
-            client.disconnect()
+        assert pending.result(timeout=1.0) == (None if write else 53)
+        transition.result(timeout=1.0)
+        assert client.index.register_by_name(NAME).bitwidth == 24
+
+
+def test_disconnect_discards_completed_read(client: P4RuntimeClient) -> None:
+    def read() -> Iterator[Any]:
+        yield _response((5, b"\x35"))
+        client.disconnect()
+
+    client._stub.Read.return_value = read()
+    with pytest.raises(ConnectionError, match="closed during a register read"):
+        client.read_register(NAME, 5)

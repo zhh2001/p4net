@@ -460,9 +460,23 @@ def test_int_reports_queue_depth_from_each_hop(
             client.insert_table_entry(table, match, "MyIngress.set_egress_port", {"port": 2})
 
         switch = net.switch(switches[queued_hop])
-        switch.client._run_thrift_cli(
-            "set_queue_rate 20 2", timeout=5, op_description="set queue rate"
+        # BMv2 exposes its egress queue rate through the target-specific CLI.
+        queue_config = subprocess.run(
+            [
+                "simple_switch_CLI",
+                "--thrift-ip",
+                "127.0.0.1",
+                "--thrift-port",
+                str(switch.bmv2.thrift_port),
+            ],
+            input="set_queue_rate 20 2\n",
+            text=True,
+            capture_output=True,
+            check=True,
+            timeout=5,
         )
+        output = queue_config.stdout + queue_config.stderr
+        assert "Error:" not in output and "Invalid" not in output, output
         listener_args = [
             sys.executable,
             str(example_dir / "listener.py"),

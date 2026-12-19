@@ -24,7 +24,7 @@ sudo apt install python3-venv python3-pip iproute2 iputils-ping procps
 然后按照上游文档安装 P4 编译器和 BMv2。如果使用[外部控制器](../cli.md#使用外部控制器)，且已有编译好的流水线文件，运行 P4Net 的机器可以省略 `p4c`。
 
 - **p4c**：参照[软件包安装说明](https://github.com/p4lang/p4c#installing-packaged-versions-of-p4c)，也可以从源码构建。安装结果需要包含 BMv2 后端，以及 `core.p4` 和 `v1model.p4` 头文件。
-- **BMv2**：参照 [`simple_switch_grpc` 构建说明](https://github.com/p4lang/behavioral-model/tree/main/targets/simple_switch_grpc#dependencies-and-build-steps)。该目标需要支持 Protobuf/gRPC 的 PI，构建 BMv2 时需启用 `--with-pi`。
+- **BMv2**：参照 [`simple_switch_grpc` 构建说明](https://github.com/p4lang/behavioral-model/tree/main/targets/simple_switch_grpc#dependencies-and-build-steps)。构建 PI 时启用 Protobuf/gRPC 支持，配置 BMv2 时使用 `--with-pi --with-thrift`。P4Net 目前在启动交换机时会检查两个监听端口，即使实验不使用寄存器也一样。
 
 p4net 使用以下命令：
 
@@ -47,10 +47,14 @@ ping -V
 sysctl --version
 ```
 
-以下两项功能需要额外工具：
+将拓扑渲染为 SVG、PNG 或 PDF 需要 Graphviz，可通过 `sudo apt install graphviz` 安装。仅导出 DOT 文件不需要 Graphviz。
 
-- 将拓扑渲染为 SVG、PNG 或 PDF 需要 Graphviz，可通过 `sudo apt install graphviz` 安装。仅导出 DOT 文件不需要 Graphviz。
-- 读取、写入或重置寄存器需要 `simple_switch_CLI` 和 BMv2 的 Thrift 服务。如需操作寄存器，构建 BMv2 时保留 Thrift 支持。
+## 寄存器访问 { #register-access }
+
+[单交换机 INT 示例](../examples/int.md)和[多跳 INT 示例](../examples/int-multi-hop.md)都用同步客户端设置交换机 ID。运行前请确认所用的 P4Net 版本。
+
+- **P4Net 1.x** 从 1.2.0 起支持寄存器读写，通过 `simple_switch_CLI` 和 Thrift 访问。运行实验时，`PATH` 中需要有这个工具。
+- **2.0 开发版**的同步客户端通过 P4Runtime `RegisterEntry` 读写寄存器。请使用 [BMv2 1.15.9](https://github.com/p4lang/behavioral-model/releases/tag/1.15.9) 或更高版本，并搭配 [PI 0.1.7](https://github.com/p4lang/PI/releases/tag/v0.1.7) 或更高版本。从源码构建时，先安装 PI，再重新构建 `simple_switch_grpc`。目前只有异步客户端读写寄存器时还需要 `simple_switch_CLI`。
 
 ## 通过 pipx 安装 CLI { #install-cli }
 

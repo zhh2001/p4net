@@ -49,7 +49,7 @@ A failed `sysctl` write is reported as `NamespaceError`. Read the key and comman
 sudo sh -c 'command -v p4c simple_switch_grpc ip tc ping sysctl'
 ```
 
-Install missing tools using [Installation](getting-started/installation.md#required-external-tools). Register operations also need `simple_switch_CLI` and BMv2's Thrift service.
+Install missing tools using [Installation](getting-started/installation.md#required-external-tools). If the missing command is `simple_switch_CLI`, check the [register requirements for your client and version](getting-started/installation.md#register-access).
 
 For tools installed in a custom directory, include that directory in the `PATH` for this invocation. Replace `/opt/p4-tools/bin` with the directory containing your tools.
 
@@ -57,6 +57,12 @@ For tools installed in a custom directory, include that directory in the `PATH` 
 sudo env "PATH=/opt/p4-tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
   p4net topology.py
 ```
+
+## Synchronous register access fails in the 2.0 development checkout
+
+If `read_register()` or `write_register()` reports `UNIMPLEMENTED`, check the versions of both BMv2 and the PI library used by `simple_switch_grpc`. Follow the [register installation instructions](getting-started/installation.md#register-access). Upgrading the Python package alone leaves the switch's P4Runtime server unchanged.
+
+If `write_register()` raises `NotPrimaryError`, check which controller holds primary status for this device and role. Write through that controller. A connected backup can still read registers.
 
 ## BMv2 exits or its gRPC port does not become ready
 

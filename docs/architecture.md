@@ -116,7 +116,7 @@ The default cache is `~/.cache/p4net/compiler/`. Each `CompileResult` records th
 
 ### `p4net.control`
 
-`P4RuntimeClient` provides synchronous connection, arbitration, pipeline installation, table operations, counters, multicast groups, and PacketIn/PacketOut. `AsyncP4RuntimeClient` uses `grpc.aio` for awaited RPC operations and async packet handling. BMv2 register operations use `simple_switch_CLI` through the configured Thrift address.
+`P4RuntimeClient` provides synchronous connection, arbitration, pipeline installation, table operations, counters, multicast groups, and PacketIn/PacketOut. `AsyncP4RuntimeClient` uses `grpc.aio` for awaited RPC operations and async packet handling. In the 2.0 development checkout, the sync client accesses registers over its existing gRPC connection. The async client still calls `simple_switch_CLI` through the configured Thrift address.
 
 `P4InfoIndex` resolves names, IDs, match types, bit widths, and controller metadata. The codec functions encode values and format decoded matches. The formatters use IPv4 for 32-bit fields, MAC for 48-bit fields, IPv6 for 128-bit fields, and decimal for other widths.
 
@@ -232,6 +232,6 @@ The port-swap program parses only Ethernet headers. IPv4, IPv6, and ARP frames u
 
 ## Current scope
 
-`Network` runs P4_16 programs with the `v1model` architecture on BMv2 `simple_switch_grpc`. It manages the experiment on one Linux machine. The built-in clients use P4Runtime for pipeline configuration and runtime operations, and BMv2's Thrift CLI for register access. You can also use your own [P4Runtime controller](cli.md#using-an-external-controller).
+`Network` runs P4_16 programs with the `v1model` architecture on BMv2 `simple_switch_grpc`. It manages the experiment on one Linux machine. The built-in clients use P4Runtime to install pipelines and program tables. See [register access](getting-started/installation.md#register-access) for the requirements of each client. You can also use your own [P4Runtime controller](cli.md#using-an-external-controller).
 
 General device management, including gNMI, gNOI, and OpenConfig support, is outside the project scope. See [known limitations](known-limitations.md) for runtime constraints and the [roadmap](roadmap.md) for proposed extensions.

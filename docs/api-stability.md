@@ -23,6 +23,21 @@ Deprecated stable and provisional APIs emit `DeprecationWarning` when called. Th
 
 For example, an API deprecated in 1.2 remains available in 1.3. A provisional API may change incompatibly or be removed in 1.4 at the earliest. A stable API must also complete this cycle, but may only change incompatibly or be removed in the next major version. Experimental APIs do not require this cycle.
 
+## Synchronous register access in the 2.0 development checkout { #register-migration }
+
+The 2.0 migration makes one exception to the two-minor-release warning period for synchronous register access. The published 1.x API stays unchanged.
+
+When constructing `P4RuntimeClient`, remove `thrift_address`. The sync client uses P4Runtime `RegisterEntry` for `bit<W>` cells. Pass integer indices and unsigned integer values. A write after loss of primary status raises `NotPrimaryError`. The client never retries over Thrift. See the [BMv2 and PI requirements](getting-started/installation.md#register-access).
+
+The method signatures and return types are unchanged. For example, after loading the [INT pipeline](examples/int.md), use the running switch's client in `setup(net)`.
+
+```python
+client = net.switch("s1").client
+client.write_register("MyIngress.switch_id", index=0, value=1)
+assert client.read_register("MyIngress.switch_id", index=0) == 1
+assert client.read_register("MyIngress.switch_id") == [1]
+```
+
 ## Provisional tier and async client
 
 `AsyncP4RuntimeClient`, `AsyncOperationCancelledError`, and `RunningSwitch.async_client` were introduced as provisional APIs in 1.6.0 and became stable in 1.7.0. They follow the same compatibility rules as other stable APIs.
@@ -62,7 +77,7 @@ The sync and async clients have different call patterns and some different metho
 | `AsyncOperationCancelledError` | Stable since 1.7 | Async client cancellation error, subclassing `P4RuntimeError`. See the [async guide](async-client.md#errors-timeouts-and-cancellation) for the conditions that raise it. |
 | `set_default_action()`, `get_default_action()`, `reset_default_action()` on both clients | Stable | Set, read, and restore the action used when no entry matches. See [table default actions](async-client.md#table-default-actions). |
 | `P4RuntimeClient.read_counter`, `P4RuntimeClient.reset_counter` | Stable | Read or reset indirect counter cells. On BMv2, the P4Info counter unit determines which fields are reset. |
-| `P4RuntimeClient.read_register`, `P4RuntimeClient.write_register`, `AsyncP4RuntimeClient.read_register`, `AsyncP4RuntimeClient.write_register` | Stable | Read a register cell or array and write a cell through BMv2's Thrift service using `simple_switch_CLI`. |
+| `P4RuntimeClient.read_register`, `P4RuntimeClient.write_register`, `AsyncP4RuntimeClient.read_register`, `AsyncP4RuntimeClient.write_register` | Stable | Read one cell as an integer or the full array as a list in index order. Write a single cell. See the [sync migration](#register-migration). |
 | Automatic election ID generation | Provisional | `Network` in managed mode and async clients without an explicit ID use millisecond timestamps. A directly constructed sync client defaults to `(1, 0)`. The explicit `(high, low)` parameter format is stable. |
 | `P4InfoIndex` | Stable | P4Info loading, table/action/counter/register lookup, match and action encoding, and controller metadata helpers. The formatting method below has its own tier. |
 | `P4InfoIndex.decode_match` | Provisional | Formats matches using P4Info field widths: IPv4 at 32 bits, MAC at 48 bits, IPv6 at 128 bits, and decimal values at other widths. |
