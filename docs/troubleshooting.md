@@ -58,7 +58,9 @@ sudo env "PATH=/opt/p4-tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/b
   p4net topology.py
 ```
 
-## Synchronous register access fails in the 2.0 development checkout
+## Register access fails in the 2.0 development checkout
+
+If the constructor rejects `thrift_address`, remove that argument from either client. For `AsyncP4RuntimeClient`, pass an explicit election ID by keyword. See the [migration guide](api-stability.md#register-migration).
 
 If `read_register()` or `write_register()` reports `UNIMPLEMENTED`, check the versions of both BMv2 and the PI library used by `simple_switch_grpc`. Follow the [register installation instructions](getting-started/installation.md#register-access). Upgrading the Python package alone leaves the switch's P4Runtime server unchanged.
 

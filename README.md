@@ -37,7 +37,7 @@ See the [architecture documentation](https://zhh2001.github.io/p4net/architectur
 - Required [Linux networking tools](https://zhh2001.github.io/p4net/getting-started/installation/#required-external-tools)
 - Root privileges for network orchestration
 
-In the 2.0 development checkout, synchronous register access requires BMv2 1.15.9 or later and PI 0.1.7 or later. See the [register requirements](https://zhh2001.github.io/p4net/getting-started/installation/#register-access) for differences from the published 1.x package.
+In the 2.0 development checkout, both clients access registers over P4Runtime. This requires BMv2 1.15.9 or later and PI 0.1.7 or later. See the [register requirements](https://zhh2001.github.io/p4net/getting-started/installation/#register-access) for differences from the published 1.x package.
 
 ## Installation
 

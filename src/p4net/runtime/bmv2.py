@@ -143,7 +143,7 @@ class BMv2Switch:
 
     @property
     def thrift_port(self) -> int:
-        """Thrift bind port for ``simple_switch_CLI``, including async register access."""
+        """Thrift bind port for ``simple_switch_CLI``."""
         return self._thrift_port
 
     @property

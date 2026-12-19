@@ -376,7 +376,6 @@ class RunningSwitch:
                 client = AsyncP4RuntimeClient(
                     grpc_address=("127.0.0.1", self._bmv2.grpc_port),
                     device_id=self._bmv2.device_id,
-                    thrift_address=("127.0.0.1", self._bmv2.thrift_port),
                 )
                 client._pipeline_state = sync_client._pipeline_state
                 client._read_pipeline_on_first_connect = True

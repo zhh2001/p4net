@@ -200,6 +200,8 @@ jobs:
             --run-integration --run-p4c --run-bmv2 --junitxml="$report" \
             tests/control/test_register_integration.py::test_wide_register_without_cli \
             tests/control/test_register_integration.py::test_register_writes_require_primary \
+            tests/control/test_async_client_integration.py::test_register_async_without_cli \
+            tests/control/test_async_client_integration.py::test_async_register_backup_cannot_write \
             tests/control/test_async_client_integration.py::test_async_concurrent_example_connects_all_hosts \
             tests/network/test_orchestrator_integration.py::test_multi_switch_chain_with_two_port_swap
           python - "$report" <<'PY'
@@ -210,6 +212,8 @@ jobs:
           expected = {
               "test_wide_register_without_cli",
               "test_register_writes_require_primary",
+              "test_register_async_without_cli",
+              "test_async_register_backup_cannot_write",
               "test_async_concurrent_example_connects_all_hosts",
               "test_multi_switch_chain_with_two_port_swap",
           }

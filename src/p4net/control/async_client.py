@@ -16,14 +16,11 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-import shutil
-import subprocess
 import threading
 import time
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping
 from contextvars import ContextVar
 from functools import partial
-from pathlib import Path
 from typing import Any, NamedTuple
 
 import grpc
@@ -32,13 +29,13 @@ from p4.config.v1 import p4info_pb2
 from p4.v1 import p4runtime_pb2, p4runtime_pb2_grpc
 
 from p4net.control._pipeline_state import _PipelineState
+from p4net.control._registers import RegisterRead, register_write_request
 from p4net.control._rpc_errors import (
     _extract_p4_canonical_codes,
     _grpc_code_for,
     _pipeline_change_rejected,
     _pipeline_not_configured,
 )
-from p4net.control.codec import encode_value
 from p4net.control.exceptions import (
     AsyncOperationCancelledError,
     ConnectionError,
@@ -67,45 +64,6 @@ class _PacketInClosed(NamedTuple):
     cause: BaseException | None
 
 
-def _parse_register_read_single(output: str, name: str, index: int) -> int:
-    needle = f"{name}["
-    for raw in output.splitlines():
-        line = raw.strip()
-        if line.startswith("RuntimeCmd:"):
-            line = line[len("RuntimeCmd:") :].strip()
-        if line.startswith(needle):
-            eq = line.find("=")
-            if eq == -1:
-                continue
-            try:
-                return int(line[eq + 1 :].strip())
-            except ValueError as exc:
-                raise P4RuntimeError(
-                    f"register_read {name}[{index}]: could not parse value"
-                ) from exc
-    raise P4RuntimeError(f"register_read {name}[{index}]: no value line in output")
-
-
-def _parse_register_read_array(output: str, name: str, size: int) -> list[int]:
-    needle = f"{name}="
-    for raw in output.splitlines():
-        line = raw.strip()
-        if line.startswith("RuntimeCmd:"):
-            line = line[len("RuntimeCmd:") :].strip()
-        if line.startswith(needle):
-            value_text = line[len(needle) :].strip()
-            try:
-                values = [int(v.strip()) for v in value_text.split(",") if v.strip()]
-            except ValueError as exc:
-                raise P4RuntimeError(f"register_read {name}: could not parse values") from exc
-            if len(values) != size:
-                raise P4RuntimeError(
-                    f"register_read {name}: expected {size} cells, got {len(values)}"
-                )
-            return values
-    raise P4RuntimeError(f"register_read {name}: no value line in output")
-
-
 class AsyncP4RuntimeClient:
     """Async parallel to ``P4RuntimeClient``. **Stable** in 1.x since 1.7.0."""
 
@@ -114,7 +72,7 @@ class AsyncP4RuntimeClient:
         grpc_address: tuple[str, int],
         device_id: int,
         info_index: P4InfoIndex | None = None,
-        thrift_address: tuple[str, int] | None = None,
+        *,
         election_id: tuple[int, int] | None = None,
     ) -> None:
         self._host, self._port = grpc_address
@@ -123,7 +81,6 @@ class AsyncP4RuntimeClient:
         self._p4info_unconfirmed = False
         self._read_pipeline_on_first_connect = False
         self._has_connected = False
-        self._thrift_address = thrift_address
         self._election_id = election_id  # resolved at connect() if None
 
         self._channel: Any = None
@@ -561,7 +518,7 @@ class AsyncP4RuntimeClient:
         ``VERIFY`` validates the candidate and retains the current P4Info index.
         ``COMMIT`` uses the configuration already saved on the switch and reads
         back its P4Info. The bytes arguments are only used for other actions.
-        The push waits for this client's active table and counter operations.
+        The push waits for this client's active table, counter, and register operations.
         A table iterator paused between entries leaves the pipeline free to
         change. The timeout applies to each RPC.
 
@@ -837,10 +794,19 @@ class AsyncP4RuntimeClient:
         update = req.updates.add()
         update.type = p4runtime_pb2.Update.Type.Value(update_type)
         update.entity.table_entry.CopyFrom(entry)
+        try:
+            await self._write_indexed_request(
+                stub, idx, req, operation="table write", timeout=timeout
+            )
+        except asyncio.CancelledError as exc:
+            raise AsyncOperationCancelledError(f"{update_type} on {table!r} cancelled") from exc
 
+    async def _write_indexed_request(
+        self, stub: Any, idx: P4InfoIndex, req: Any, *, operation: str, timeout: float
+    ) -> None:
         async def write() -> Any:
             async with self._indexed_operation(
-                lambda: self._require_same_indexed_context(stub, idx, operation="table write")
+                partial(self._require_same_indexed_context, stub, idx, operation=operation)
             ):
                 return await stub.Write(req)
 
@@ -848,11 +814,9 @@ class AsyncP4RuntimeClient:
             await self._await_rpc(
                 stub,
                 write,
-                connection_closed=f"Connection to {self.target!r} closed during a table write",
+                connection_closed=f"Connection to {self.target!r} closed during a {operation}",
                 timeout=timeout,
             )
-        except asyncio.CancelledError as exc:
-            raise AsyncOperationCancelledError(f"{update_type} on {table!r} cancelled") from exc
         except grpc.aio.AioRpcError as exc:
             raise self._translate_rpc_error(exc) from exc
 
@@ -1110,23 +1074,32 @@ class AsyncP4RuntimeClient:
         *,
         timeout: float = 5.0,
     ) -> None:
-        """Write a register cell through BMv2's Thrift service.
+        """Write one unsigned `bit<W>` cell using P4Runtime `RegisterEntry`.
 
-        The connection and P4Info must still match when the Thrift command starts.
+        Use the fully qualified register name and an integer index in
+        `[0, size)`. The value must fit the cell width. A controller without
+        primary status receives `NotPrimaryError`. The timeout in seconds
+        includes time spent waiting for a pipeline change.
         """
         self._require_connected_with_index()
         stub, idx = self._stub, self.info_index
-        spec = idx.register_by_name(name)
-        if not 0 <= int(index) < spec.size:
-            raise EncodingError(f"register {name!r} index {index} out of range [0, {spec.size})")
-        encode_value(int(value), spec.bitwidth)  # pre-flight bitwidth check
-        await self._run_register_command(
-            stub,
-            idx,
-            f"register_write {name} {int(index)} {int(value)}",
-            timeout=timeout,
-            op_description=f"register_write {name}[{index}]",
+        req = register_write_request(
+            idx.register_by_name(name),
+            index,
+            value,
+            device_id=self._device_id,
+            election_id=self.election_id,
         )
+        try:
+            await self._write_indexed_request(
+                stub, idx, req, operation="register write", timeout=timeout
+            )
+        except asyncio.CancelledError as exc:
+            raise AsyncOperationCancelledError("write_register cancelled") from exc
+        except asyncio.TimeoutError as exc:
+            raise P4RuntimeError(
+                f"write_register {name}[{index}] timed out after {timeout}s"
+            ) from exc
 
     async def read_register(
         self,
@@ -1135,135 +1108,36 @@ class AsyncP4RuntimeClient:
         *,
         timeout: float = 5.0,
     ) -> int | list[int]:
-        """Read a register cell or its entire array through BMv2's Thrift service.
+        """Read a `bit<W>` register by its fully qualified name over P4Runtime.
 
-        The connection and P4Info must still match when the Thrift command starts.
+        Pass an integer index for a single unsigned value or omit it for a
+        list of all values in index order. The timeout in seconds applies to
+        the entire Read RPC. Missing or duplicate cells raise `P4RuntimeError`.
         """
         self._require_connected_with_index()
         stub, idx = self._stub, self.info_index
-        spec = idx.register_by_name(name)
-        if index is not None and not 0 <= int(index) < spec.size:
-            raise EncodingError(f"register {name!r} index {index} out of range [0, {spec.size})")
-        if index is not None:
-            output = await self._run_register_command(
-                stub,
-                idx,
-                f"register_read {name} {int(index)}",
-                timeout=timeout,
-                op_description=f"register_read {name}[{index}]",
-            )
-            return _parse_register_read_single(output, name, int(index))
-        output = await self._run_register_command(
-            stub,
-            idx,
-            f"register_read {name}",
-            timeout=timeout,
-            op_description=f"register_read {name}",
+        read = RegisterRead(idx.register_by_name(name), index, device_id=self._device_id)
+        if timeout is not None and timeout <= 0:
+            raise P4RuntimeError(f"read_register {name} timed out after {timeout}s")
+        require_current = partial(
+            self._require_same_indexed_context, stub, idx, operation="register read"
         )
-        return _parse_register_read_array(output, name, spec.size)
-
-    async def _run_register_command(
-        self,
-        stub: Any,
-        index: P4InfoIndex,
-        command: str,
-        *,
-        timeout: float,
-        op_description: str,
-    ) -> str:
         try:
-            # The CLI opens a separate connection. Keep the client and its
-            # pipeline stable until the command has finished or been stopped.
-            async with self._pipeline_lock, self._teardown_lock:
-                with self._pipeline_state.access():
-                    self._require_same_indexed_context(stub, index, operation="register operation")
-                    return await self._run_thrift_cli(
-                        command, timeout=timeout, op_description=op_description
+            async with (
+                self._indexed_operation(require_current),
+                contextlib.aclosing(
+                    self._read_responses(
+                        stub, read.request, timeout=timeout, operation="during a register read"
                     )
+                ) as responses,
+            ):
+                async for response in responses:
+                    require_current()
+                    read.add(response)
+                require_current()
+                return read.result()
         except asyncio.CancelledError as exc:
-            raise AsyncOperationCancelledError(f"{op_description} cancelled") from exc
-
-    async def _run_thrift_cli(
-        self,
-        command: str,
-        *,
-        timeout: float,
-        op_description: str,
-    ) -> str:
-        if self._thrift_address is None:
-            raise P4RuntimeError(
-                f"register operations require thrift_address=(host, port); op: {op_description}"
-            )
-        host, port = self._thrift_address
-        if shutil.which("simple_switch_CLI") is None:
-            raise P4RuntimeError("simple_switch_CLI not on PATH; required for register ops")
-        launch = asyncio.create_task(
-            asyncio.create_subprocess_exec(
-                "simple_switch_CLI",
-                "--thrift-ip",
-                str(host),
-                "--thrift-port",
-                str(int(port)),
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-        )
-        cancelled_on_launch = await self._wait_for_thrift_task(launch)
-        try:
-            proc = launch.result()
-        except FileNotFoundError as exc:
-            if cancelled_on_launch:
-                raise asyncio.CancelledError from exc
-            raise P4RuntimeError("simple_switch_CLI not found") from exc
-
-        timed_out = timeout is not None and timeout <= 0
-        command_input = (
-            b"" if cancelled_on_launch or timed_out else (command + "\n").encode("utf-8")
-        )
-        communication = asyncio.create_task(proc.communicate(input=command_input))
-        try:
-            if cancelled_on_launch:
-                raise asyncio.CancelledError
-            if timed_out:
-                raise asyncio.TimeoutError
-            done, _ = await asyncio.wait((communication,), timeout=timeout)
-            if not done:
-                raise asyncio.TimeoutError
-            stdout, stderr = communication.result()
-        except (asyncio.TimeoutError, asyncio.CancelledError) as exc:
-            with contextlib.suppress(ProcessLookupError):
-                proc.kill()
-            # Draining the pipes lets communicate reap the process even when
-            # stdout or stderr is full. Further cancellations must wait for it.
-            cancelled_while_stopping = await self._wait_for_thrift_task(communication)
-            if not communication.cancelled():
-                communication.exception()
-            if isinstance(exc, asyncio.CancelledError) or cancelled_while_stopping:
-                raise asyncio.CancelledError from exc
-            raise P4RuntimeError(f"{op_description} timed out after {timeout}s") from exc
-        if proc.returncode != 0:
-            raise P4RuntimeError(
-                f"{op_description} failed (rc={proc.returncode}): "
-                f"{(stdout + stderr).decode('utf-8', errors='replace').strip()}"
-            )
-        combined = (stdout + stderr).decode("utf-8", errors="replace")
-        for line in combined.splitlines():
-            stripped = line.strip()
-            if stripped.startswith("Error:") or "Invalid" in stripped:
-                raise P4RuntimeError(f"{op_description}: {stripped}")
-        return stdout.decode("utf-8", errors="replace")
-
-    @staticmethod
-    async def _wait_for_thrift_task(task: asyncio.Task[Any]) -> bool:
-        """Wait for subprocess launch or cleanup and report caller cancellation."""
-        cancelled = False
-        while not task.done():
-            try:
-                await asyncio.wait((task,))
-            except asyncio.CancelledError:
-                cancelled = True
-        return cancelled
+            raise AsyncOperationCancelledError("read_register cancelled") from exc
 
     # ----------------------------------------------------------------- packets
 
@@ -1397,6 +1271,3 @@ class AsyncP4RuntimeClient:
 
 
 __all__ = ["AsyncP4RuntimeClient"]
-
-# Keep alias-imported names alive for type checkers (unused at runtime).
-_ = (Path, subprocess)

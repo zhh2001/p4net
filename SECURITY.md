@@ -58,10 +58,10 @@ operations, including subprocesses launched by p4net.
   unencrypted connection. Use an authenticated, encrypted channel if you
   forward this traffic across hosts.
 - **BMv2 Thrift** listens on all IPv4 interfaces in the switch process's
-  network namespace. The 2.0 development checkout uses P4Runtime for
-  synchronous register access. The async client still uses Thrift, which
-  operates independently of P4Runtime controller arbitration.
-  Restrict access to the Thrift port with a firewall or run
+  network namespace. In the 2.0 development checkout, both clients use
+  P4Runtime for register access. BMv2 still accepts Thrift commands
+  independently of P4Runtime controller arbitration. Restrict access
+  to the Thrift port with a firewall or run
   the experiment in an isolated network namespace.
 - **The compiler cache directory** (`~/.cache/p4net/compiler/`) is
   written under the invoking user's home. Do not share the cache

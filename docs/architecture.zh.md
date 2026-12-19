@@ -116,7 +116,7 @@ IPv4 和 IPv6 地址只能配置在主机端点。交换机数据端口上的 `i
 
 ### `p4net.control`
 
-`P4RuntimeClient` 提供同步连接、仲裁、流水线下发、表项操作、计数器、组播组和 PacketIn/PacketOut。`AsyncP4RuntimeClient` 使用 `grpc.aio`，通过协程执行 RPC 和处理数据包。在 2.0 开发版中，同步客户端复用现有的 gRPC 连接访问寄存器。异步客户端仍通过 `simple_switch_CLI` 访问配置的 Thrift 地址。
+`P4RuntimeClient` 提供同步连接、仲裁、流水线下发、表项操作、计数器、组播组和 PacketIn/PacketOut。`AsyncP4RuntimeClient` 使用 `grpc.aio`，通过协程执行 RPC 和处理数据包。在 2.0 开发版中，两个客户端都复用各自的 gRPC 连接，通过 P4Runtime `RegisterEntry` 访问寄存器。写入时使用各自的选举 ID。
 
 `P4InfoIndex` 查询名称、ID、匹配类型、位宽和控制器元数据。编解码函数负责值的编码及匹配字段的格式化。格式化时，32 位字段按 IPv4 展示，48 位按 MAC 展示，128 位按 IPv6 展示，其余位宽使用十进制。
 

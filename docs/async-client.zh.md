@@ -1,5 +1,5 @@
 ---
-description: 异步 P4Runtime 客户端的连接、主控权、表项操作、PacketIn 和错误处理。
+description: 异步 P4Runtime 客户端的连接、主控权、表项操作、寄存器读写、PacketIn 和错误处理。
 ---
 
 # 异步客户端
@@ -37,7 +37,6 @@ async def main() -> None:
             grpc_address=("127.0.0.1", sw.bmv2.grpc_port),
             device_id=sw.client.device_id,
             info_index=sw.client.index,
-            thrift_address=("127.0.0.1", sw.bmv2.thrift_port),
             election_id=(sw.client.election_id[0] + 1, 0),
         )
         async with client:
@@ -97,7 +96,7 @@ StreamChannel 结束或报错后，客户端会清除连接和主控状态并关
 | 流水线下发 | `set_pipeline_config()` 接收文件路径 | `await push_pipeline()` 接收 P4Info 文本和 BMv2 JSON 的字节内容 |
 | 单个计数器单元 | `CounterData`，含包数和字节数 | `int`，仅返回包数 |
 | 全部计数器单元 | `{索引: CounterData}` | `{索引: 包数}` |
-| 2.0 开发版的寄存器访问 | 通过 P4Runtime `RegisterEntry` 读写，写入需要主控权 | 通过 `simple_switch_CLI` 和 Thrift 读写。自行构造客户端时需传入 `thrift_address` |
+| 寄存器访问 | `read_register()`、`write_register()` | 参数和返回类型相同，调用时使用 `await` |
 | PacketIn 处理器 | 普通函数，在接收线程中调用 | 异步函数，在事件循环中等待执行 |
 | `expect_packet_in()` | 阻塞等待调用后收到的第一条 PacketIn | 用 `await` 取出队列中最早的一条 PacketIn，队列为空时等待新报文 |
 
@@ -110,6 +109,23 @@ StreamChannel 结束或报错后，客户端会清除连接和主控状态并关
 用 `set_pipeline_config(action="COMMIT")` 或 `await push_pipeline(action="COMMIT")` 启用通过 `VERIFY_AND_SAVE` 保存的流水线。提交成功后，客户端会回读 P4Info。如果回读失败，客户端会报告错误并清除本地索引。
 
 即使客户端等待超时，交换机也可能已经应用流水线变更。变更请求发出后，如果无法确认结果，客户端会清除缓存的 P4Info。重连可以恢复索引，同步客户端也可以直接调用 `get_pipeline_config()` 回读。`VERIFY` 或交换机明确拒绝变更时，客户端会保留当前索引。
+
+## 2.0 开发版的寄存器访问 { #async-registers }
+
+同步和异步客户端都通过 P4Runtime `RegisterEntry` 访问寄存器。从 1.x 升级时，请核对 [BMv2 和 PI 版本](getting-started/installation.md#register-access)及[构造参数的变化](api-stability.md#register-migration)。
+
+在上面的完整示例中，将交换机的 `p4_src` 改为 `Path("examples/int/int.p4")`。[INT 流水线](examples/int.md)用单个寄存器单元保存交换机 ID。在 `async with client:` 代码块内、写入表项之前加入以下代码。
+
+```python
+name = "MyIngress.switch_id"
+await client.write_register(name, index=0, value=7)
+assert await client.read_register(name, index=0) == 7
+assert await client.read_register(name) == [7]
+```
+
+示例中的异步客户端通过较大的选举 ID 获得主控权。使用 `election_id=(0, 0)` 连接的备用控制器可以读取同一寄存器，写入时会抛出 `NotPrimaryError`。
+
+读取单个单元返回无符号整数，读取整个数组返回按索引排列的列表。交换机分批返回数据时，客户端会合并各批结果。读取超时覆盖整个 Read RPC。写入超时还包括等待流水线变更的时间。
 
 ## 表的默认动作
 
@@ -147,7 +163,7 @@ async def program_switches(clients: list[AsyncP4RuntimeClient]) -> None:
 
 这样可以让多个交换机的 RPC 同时等待响应，实际耗时取决于请求量和交换机处理速度。
 
-同步和异步客户端下发流水线前都会等待本客户端正在执行的表项和计数器操作。2.0 开发版的同步客户端还会等待寄存器操作完成。排队的操作在发送前会检查 P4Info 是否仍然有效。
+同步和异步客户端下发流水线前都会等待本客户端正在执行的表项和计数器操作。2.0 开发版中，两个客户端还会等待各自的寄存器操作完成。排队的操作在发送前会检查 P4Info 是否仍然有效。
 
 同一 `RunningSwitch` 的两个客户端并发操作时，如果一路的流水线变更与另一路正在执行的操作冲突，后到的操作会抛出 `P4RuntimeError`。等待正在执行的操作结束后即可重试。
 
@@ -189,11 +205,11 @@ RPC 错误会转换成 p4net 异常，原始 `grpc.aio.AioRpcError` 保留在 `_
 | `CANCELLED` | `AsyncOperationCancelledError` |
 | 其他错误状态 | `P4RuntimeError` |
 
-`push_pipeline()` 另将 `INVALID_ARGUMENT` 和 `FAILED_PRECONDITION` 转为 `PipelineError`。表项或计数器请求的 `FAILED_PRECONDITION` 则是普通 `P4RuntimeError`，例如交换机尚未配置流水线时。
+`push_pipeline()` 另将 `INVALID_ARGUMENT` 和 `FAILED_PRECONDITION` 转为 `PipelineError`。表项、计数器或寄存器请求的 `FAILED_PRECONDITION` 则是普通 `P4RuntimeError`，例如交换机尚未配置流水线时。
 
 外层状态为 `UNKNOWN` 且携带逐条 P4Runtime 错误时，客户端使用第一个可识别的非成功状态码选择异常。无法解析出这样的状态码时，保留为 `P4RuntimeError`。
 
-读取表项或计数器、写入表项或下发流水线时，如果连接在等待响应期间断开，操作会抛出 `ConnectionError`。
+读写表项或寄存器、读取计数器或下发流水线时，如果连接在等待响应期间断开，操作会抛出 `ConnectionError`。
 
 取消和超时的结果取决于具体操作。下表的超时指方法自身的 `timeout=` 参数：
 

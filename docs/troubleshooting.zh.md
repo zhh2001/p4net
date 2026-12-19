@@ -58,7 +58,9 @@ sudo env "PATH=/opt/p4-tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/b
   p4net topology.py
 ```
 
-## 2.0 开发版的同步寄存器读写失败
+## 2.0 开发版的寄存器读写失败
+
+如果创建客户端时报错，提示不接受 `thrift_address`，请删除该参数。自行构造 `AsyncP4RuntimeClient` 时，如需指定选举 ID，请使用关键字参数 `election_id=`。详见[迁移说明](api-stability.md#register-migration)。
 
 如果 `read_register()` 或 `write_register()` 报告 `UNIMPLEMENTED`，请核对 BMv2 和 `simple_switch_grpc` 实际使用的 PI 库版本，按[寄存器安装说明](getting-started/installation.md#register-access)更新工具链。只升级 Python 包不会改变交换机的 P4Runtime 服务。
 

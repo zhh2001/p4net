@@ -18,7 +18,7 @@ import signal
 import socket
 import threading
 import uuid
-from collections.abc import Coroutine
+from collections.abc import AsyncIterator, Coroutine
 from concurrent.futures import CancelledError as FutureCancelledError
 from concurrent.futures import Future
 from contextlib import ExitStack
@@ -46,7 +46,7 @@ from p4net.control import (
     P4InfoIndex,
     P4RuntimeError,
 )
-from p4net.network import NetworkError, NetworkNotRunningError, _cleanup
+from p4net.network import NetworkError, NetworkNotRunningError, RunningSwitch, _cleanup
 from p4net.runtime import BMv2Switch
 from p4net.topo import Topology
 
@@ -1249,11 +1249,12 @@ async def test_concurrent_reads_across_switches(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 3. Register operations via the async Thrift wrapper.
+# 3. RegisterEntry operations over the async P4Runtime channel.
 # ---------------------------------------------------------------------------
 
 
-async def test_register_async(tmp_path: Path) -> None:
+@pytest.fixture
+async def register_switch(tmp_path: Path) -> AsyncIterator[RunningSwitch]:
     suffix = _suffix()
     s = f"s{suffix}"
     h = f"h{suffix}"
@@ -1262,27 +1263,62 @@ async def test_register_async(tmp_path: Path) -> None:
     topo.add_switch(s, p4_src=_REGISTER_DEMO, grpc_port=_free_port(), thrift_port=_free_port())
     topo.add_link(h, s, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
-    await asyncio.to_thread(net.start)
+    await net.astart()
     try:
-        sw = net.switch(s)
-        client = sw.async_client
-        client._election_id = (0, 0)
-        await client.connect()
-        try:
-            await client.write_register("MyIngress.test_register", index=5, value=0xCAFE)
-            value = await client.read_register("MyIngress.test_register", index=5)
-            assert value == 0xCAFE
-            full = await client.read_register("MyIngress.test_register")
-            assert isinstance(full, list)
-            assert full[5] == 0xCAFE
-            assert all(v == 0 for i, v in enumerate(full) if i != 5)
-            # Unknown register name → NoSuchRegisterError.
+        yield net.switch(s)
+    finally:
+        await net.astop()
+
+
+async def test_register_async_without_cli(
+    register_switch: RunningSwitch, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sw = register_switch
+    client = sw.async_client
+    client._election_id = (sw.client.election_id[0] + 1, 0)
+    name = "MyIngress.test_register"
+    wide = "MyIngress.wide_register"
+    high = (1 << 159) | 0xCAFE
+    with monkeypatch.context() as env:
+        env.setenv("PATH", str(tmp_path))
+        async with client:
+            assert client.is_primary
+            await asyncio.gather(
+                client.write_register(name, 5, 0xCAFE),
+                client.write_register(wide, 0, high),
+                client.write_register(wide, 1, 17),
+            )
+            cell, full, wide_cells = await asyncio.gather(
+                client.read_register(name, 5),
+                client.read_register(name),
+                client.read_register(wide),
+            )
+            assert cell == 0xCAFE
+            assert full == [0] * 5 + [0xCAFE] + [0] * 10
+            assert wide_cells == [high, 17]
+            assert sw.client.read_register(wide, 0) == high
+            with pytest.raises(NotPrimaryError):
+                sw.client.write_register(wide, 0, 99)
+            await client.write_register(wide, 0, 0)
+            assert await client.read_register(wide) == [0, 17]
             with pytest.raises(NoSuchRegisterError):
                 await client.read_register("missing_register")
-        finally:
-            await client.disconnect()
-    finally:
-        await asyncio.to_thread(net.stop)
+
+
+async def test_async_register_backup_cannot_write(register_switch: RunningSwitch) -> None:
+    sw = register_switch
+    name = "MyIngress.test_register"
+    sw.client.write_register(name, 0, 42)
+    client = sw.async_client
+    client._election_id = (0, 0)
+    async with client:
+        assert not client.is_primary
+        assert await client.read_register(name, 0) == 42
+        with pytest.raises(NotPrimaryError):
+            await client.write_register(name, 0, 99)
+        assert sw.client.read_register(name, 0) == 42
+        sw.client.write_register(name, 0, 17)
+        assert await client.read_register(name, 0) == 17
 
 
 # ---------------------------------------------------------------------------

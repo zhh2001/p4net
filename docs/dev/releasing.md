@@ -16,7 +16,7 @@ Fix the release scope before final verification. Record unresolved issues and de
 | Minor, `X.Y.0` | Compatible additions to the public API. |
 | Major, `X.0.0` | Incompatible changes to stable APIs under the [deprecation policy](../api-stability.md#deprecation-policy). |
 
-Review names, signatures, documented behavior and the topology snapshot format against the previous release. Apply the [API stability rules](../api-stability.md) to each affected interface. For 2.0, review the [synchronous register migration](../api-stability.md#register-migration) and its exception to the warning period. Document migration steps for affected callers.
+Review names, signatures, documented behavior and the topology snapshot format against the previous release. Apply the [API stability rules](../api-stability.md) to each affected interface. For 2.0, review the [register migration](../api-stability.md#register-migration) and its exception to the warning period. Document migration steps for affected callers.
 
 ## Verify the candidate
 
@@ -37,7 +37,7 @@ sudo env "PATH=$PATH" "$(command -v python)" -m pytest \
 
 All three pytest flags belong in the same run. Run Python environments sequentially because the tests share namespace and interface cleanup. Record the Python, p4c and BMv2 versions, test summary, warnings, skips and excluded tests. Check that test namespaces, interfaces and BMv2 processes have been cleaned up.
 
-The [CI workflow](https://github.com/zhh2001/p4net/blob/main/.github/workflows/ci.yml) runs the default test set with Python 3.10–3.15 on Ubuntu 22.04 and 24.04. Separate jobs on Ubuntu 24.04 use Python 3.12 to check package installation and run root integration tests. The P4 toolchain job uses p4c and BMv2 to check 160-bit register access without the CLI, rejection of register writes after primary handover, connectivity in the async example and bidirectional TCP forwarding through two switches. Complete the full toolchain run above on a prepared Linux host. The documentation workflow builds strictly on Python 3.10 and 3.12. Confirm both workflows pass for the final candidate commit.
+The [CI workflow](https://github.com/zhh2001/p4net/blob/main/.github/workflows/ci.yml) runs the default test set with Python 3.10–3.15 on Ubuntu 22.04 and 24.04. Separate jobs on Ubuntu 24.04 use Python 3.12 to check package installation and run root integration tests. The P4 toolchain job uses p4c and BMv2 to check 160-bit register access from both clients without the CLI, rejection of writes by the former primary and by an async backup, connectivity in the async example and bidirectional TCP forwarding through two switches. Complete the full toolchain run above on a prepared Linux host. The documentation workflow builds strictly on Python 3.10 and 3.12. Confirm both workflows pass for the final candidate commit.
 
 ## Update version and changelog
 

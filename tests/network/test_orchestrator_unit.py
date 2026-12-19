@@ -1553,7 +1553,6 @@ def test_running_switch_async_client_lazy_cached() -> None:
 
     bmv2 = MagicMock()
     bmv2.grpc_port = 50051
-    bmv2.thrift_port = 9090
     bmv2.device_id = 0
     sync_client = P4RuntimeClient("127.0.0.1:50051", device_id=0)
     sync_client._index = MagicMock()
@@ -1570,7 +1569,6 @@ def test_running_switch_async_client_lazy_cached() -> None:
     # Plumbed through.
     assert ac.grpc_address == ("127.0.0.1", 50051)
     assert ac.device_id == 0
-    assert ac._thrift_address == ("127.0.0.1", 9090)
     assert ac._info_index is sync_client._index
     assert ac._pipeline_state is sync_client._pipeline_state
 

@@ -1,5 +1,5 @@
 ---
-description: Connecting the async P4Runtime client, managing primary status, programming tables, receiving PacketIn, and handling errors.
+description: Connecting the async P4Runtime client, managing primary status, programming tables, accessing registers, receiving PacketIn, and handling errors.
 ---
 
 # Async client
@@ -37,7 +37,6 @@ async def main() -> None:
             grpc_address=("127.0.0.1", sw.bmv2.grpc_port),
             device_id=sw.client.device_id,
             info_index=sw.client.index,
-            thrift_address=("127.0.0.1", sw.bmv2.thrift_port),
             election_id=(sw.client.election_id[0] + 1, 0),
         )
         async with client:
@@ -97,7 +96,7 @@ For a backup client that only reads, construct it with `election_id=(0, 0)`. Thi
 | Pipeline installation | `set_pipeline_config()` accepts file paths | `await push_pipeline()` accepts P4Info text and BMv2 JSON as bytes |
 | One counter cell | `CounterData`, with packet and byte counts | `int`, containing only the packet count |
 | All counter cells | `{index: CounterData}` | `{index: packet_count}` |
-| Registers in the 2.0 development checkout | P4Runtime `RegisterEntry`. Writes require primary status. | `simple_switch_CLI` over Thrift. Pass `thrift_address` when constructing the client yourself. |
+| Register access | `read_register()`, `write_register()` | Same arguments and return types, used with `await` |
 | PacketIn handlers | Regular functions, called on the receiver thread | Async functions, awaited on the event loop |
 | `expect_packet_in()` | Blocks for the first PacketIn received after the call | `await` returns the oldest queued PacketIn, or waits if the queue is empty |
 
@@ -110,6 +109,23 @@ When installing a pipeline yourself, pass text-format P4Info bytes to `push_pipe
 Use `set_pipeline_config(action="COMMIT")` or `await push_pipeline(action="COMMIT")` to activate a pipeline saved with `VERIFY_AND_SAVE`. Both clients read back P4Info after the commit succeeds. If the read fails, the call reports the refresh error and clears the local index.
 
 The switch can apply a pipeline change even if the client times out. Both clients clear their cached P4Info when they cannot confirm the result of a dispatched change. Reconnect to restore the index, or use `get_pipeline_config()` on the sync client. `VERIFY` and explicit rejections of a change keep the current index.
+
+## Register access in the 2.0 development checkout { #async-registers }
+
+Both clients use P4Runtime `RegisterEntry`. Check the [BMv2 and PI versions](getting-started/installation.md#register-access) and [constructor changes](api-stability.md#register-migration) when upgrading from 1.x.
+
+To try a register with the complete example above, change the switch's `p4_src` to `Path("examples/int/int.p4")`. This [INT pipeline](examples/int.md) has a one-cell register. Add the following lines inside `async with client:` before the table write.
+
+```python
+name = "MyIngress.switch_id"
+await client.write_register(name, index=0, value=7)
+assert await client.read_register(name, index=0) == 7
+assert await client.read_register(name) == [7]
+```
+
+The example's higher election ID makes the async client primary. A backup with `election_id=(0, 0)` can read the same cells. Its writes raise `NotPrimaryError`.
+
+A read returns one unsigned integer or a list in index order, even when the switch splits the reply across messages. The read timeout covers the entire Read RPC. The write timeout also includes time waiting for a pipeline change.
 
 ## Table default actions
 
@@ -147,7 +163,7 @@ async def program_switches(clients: list[AsyncP4RuntimeClient]) -> None:
 
 This overlaps the time spent waiting for RPC responses across switches. Total time depends on the number of requests and the switches' processing speed.
 
-On either client, a pipeline push waits for active table and counter operations on that client. In the 2.0 development checkout, the synchronous client also waits for register operations. Queued operations check that their P4Info is still current before sending.
+On either client, a pipeline push waits for active table and counter operations on that client. In the 2.0 development checkout, both clients also wait for their own register operations. Queued operations check that their P4Info is still current before sending.
 
 If a pipeline change overlaps an operation on the other `RunningSwitch` connection, the later operation raises `P4RuntimeError`. Retry after the in-progress operation finishes.
 
@@ -189,11 +205,11 @@ RPC failures are translated into p4net exceptions, with the original `grpc.aio.A
 | `CANCELLED` | `AsyncOperationCancelledError` |
 | Other error statuses | `P4RuntimeError` |
 
-For `push_pipeline()`, `INVALID_ARGUMENT` and `FAILED_PRECONDITION` instead raise `PipelineError`. For table and counter requests, `FAILED_PRECONDITION` is a regular `P4RuntimeError`, for example when no forwarding pipeline is configured.
+For `push_pipeline()`, `INVALID_ARGUMENT` and `FAILED_PRECONDITION` instead raise `PipelineError`. For table, counter, and register requests, `FAILED_PRECONDITION` is a regular `P4RuntimeError`, for example when no forwarding pipeline is configured.
 
 When an outer `UNKNOWN` response contains per-update P4Runtime errors, the client selects the first recognized non-success code. If no such code can be decoded, it raises `P4RuntimeError`.
 
-Table reads, counter reads, table writes, and pipeline pushes raise `ConnectionError` if the connection closes while they are waiting for a response.
+Table and register operations, counter reads, and pipeline pushes raise `ConnectionError` if the connection closes while they are waiting for a response.
 
 Cancellation and timeout results depend on the operation. The timeout column refers to the method's own `timeout=` parameter:
 

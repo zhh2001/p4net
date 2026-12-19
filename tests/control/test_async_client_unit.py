@@ -118,7 +118,7 @@ class _FakeStream:
 
 @pytest.fixture
 def patched_aio(mocker: MockerFixture) -> dict[str, Any]:
-    """Patch grpc.aio.insecure_channel + P4RuntimeStub + create_subprocess_exec."""
+    """Patch grpc.aio.insecure_channel + P4RuntimeStub."""
     channel = MagicMock(name="aio-channel")
     channel.close = AsyncMock(return_value=None)
     stub = MagicMock(name="aio-stub")
@@ -157,7 +157,6 @@ async def _connect(
         grpc_address=("127.0.0.1", 50051),
         device_id=0,
         info_index=index,
-        thrift_address=("127.0.0.1", 9090),
         election_id=election_id,
     )
     patched_aio["stub"].GetForwardingPipelineConfig.return_value = _pipeline_reply(index)
@@ -1359,7 +1358,6 @@ async def test_async_context_manager(patched_aio: dict[str, Any]) -> None:
         grpc_address=("127.0.0.1", 50051),
         device_id=0,
         info_index=_make_p4info_index(),
-        thrift_address=("127.0.0.1", 9090),
     )
     _arb_task = asyncio.create_task(patched_aio["stream"].push_arbitration())
     async with client as c:
@@ -1745,7 +1743,7 @@ async def test_cancelled_pipeline_waiting_for_dispatch_keeps_the_index(
         await client.disconnect()
 
 
-@pytest.mark.parametrize("operation", ["table", "pipeline", "commit", "refresh"])
+@pytest.mark.parametrize("operation", ["table", "register", "pipeline", "commit", "refresh"])
 @pytest.mark.parametrize(
     "ending", ["disconnect", "disconnect-status", "caller-and-disconnect", "timeout"]
 )
@@ -1782,6 +1780,11 @@ async def test_async_write_rpcs_distinguish_disconnect_from_cancellation(
                 timeout=timeout,
             )
         )
+    elif operation == "register":
+        stub.Write.side_effect = hold_response
+        pending = asyncio.create_task(
+            client.write_register("MyIngress.test_register", 0, 7, timeout=timeout)
+        )
     elif operation == "refresh":
         stub.GetForwardingPipelineConfig = AsyncMock(side_effect=hold_response)
         pending = asyncio.create_task(client.push_pipeline(action="COMMIT", timeout=timeout))
@@ -1806,7 +1809,8 @@ async def test_async_write_rpcs_distinguish_disconnect_from_cancellation(
             release.set()
 
         if ending == "timeout":
-            with pytest.raises(asyncio.TimeoutError) as raised:
+            error = P4RuntimeError if operation == "register" else asyncio.TimeoutError
+            with pytest.raises(error) as raised:
                 await asyncio.wait_for(pending, timeout=2.0)
             if operation == "refresh":
                 assert "COMMIT succeeded. P4Info refresh timed out." in str(raised.value)
@@ -1823,7 +1827,7 @@ async def test_async_write_rpcs_distinguish_disconnect_from_cancellation(
             assert "COMMIT succeeded." in str(raised.value)
             with pytest.raises(P4RuntimeError, match="no P4Info index"):
                 _ = client.info_index
-        elif operation == "table":
+        elif operation in ("table", "register"):
             assert "COMMIT succeeded." not in str(raised.value)
             assert client.info_index is original_index
             stub.GetForwardingPipelineConfig.assert_not_called()
@@ -2987,7 +2991,7 @@ async def test_read_counter_keeps_its_connection_and_p4info(
         await client.disconnect()
 
 
-@pytest.mark.parametrize("method", ["read_counter", "get_default_action"])
+@pytest.mark.parametrize("method", ["read_counter", "read_register", "get_default_action"])
 async def test_cancelling_finite_read_ends_unfinished_rpc(
     patched_aio: dict[str, Any], method: str
 ) -> None:
@@ -3007,6 +3011,8 @@ async def test_cancelling_finite_read_ends_unfinished_rpc(
     patched_aio["stub"].Read.return_value = call
     if method == "read_counter":
         pending = asyncio.create_task(client.read_counter("MyIngress.pkts"))
+    elif method == "read_register":
+        pending = asyncio.create_task(client.read_register("MyIngress.test_register"))
     else:
         pending = asyncio.create_task(client.get_default_action("MyIngress.ipv4_lpm"))
     try:
@@ -3022,7 +3028,7 @@ async def test_cancelling_finite_read_ends_unfinished_rpc(
         await client.disconnect()
 
 
-@pytest.mark.parametrize("operation", ["table", "counter"])
+@pytest.mark.parametrize("operation", ["table", "counter", "register"])
 @pytest.mark.parametrize(
     "ending",
     ["disconnect", "disconnect-status", "reconnect", "caller-and-disconnect", "active-status"],
@@ -3054,6 +3060,8 @@ async def test_async_reads_distinguish_disconnect_from_cancellation(
     async def read() -> Any:
         if operation == "table":
             return [entry async for entry in client.list_table_entries()]
+        if operation == "register":
+            return await client.read_register("MyIngress.test_register", 3)
         return await client.read_counter("MyIngress.pkts", 3)
 
     original_stub.Read.side_effect = lambda request, timeout: responses()
@@ -3094,7 +3102,7 @@ async def test_async_reads_distinguish_disconnect_from_cancellation(
             message = (
                 "closed while reading table entries"
                 if operation == "table"
-                else "closed during a counter read"
+                else f"closed during a {operation} read"
             )
             with pytest.raises(ConnectionError, match=message) as raised:
                 await pending
@@ -3275,7 +3283,7 @@ async def test_packet_in_arrival_racing_with_cancellation(patched_aio: dict[str,
 
 
 # ---------------------------------------------------------------------------
-# Registers (mocked subprocess)
+# Registers
 # ---------------------------------------------------------------------------
 
 
@@ -3308,49 +3316,159 @@ async def test_read_register_unknown_raises(patched_aio: dict[str, Any]) -> None
         await client.disconnect()
 
 
-async def test_write_register_shells_out_to_thrift_cli(
-    patched_aio: dict[str, Any],
-    mocker: MockerFixture,
+def _register_response(*indices: int) -> Any:
+    response = p4runtime_pb2.ReadResponse()
+    for index in indices:
+        entry = response.entities.add().register_entry
+        entry.register_id = 4001
+        entry.index.index = index
+        entry.data.bitstring = bytes([index])
+    return response
+
+
+async def _register_responses(*groups: list[int]) -> AsyncIterator[Any]:
+    for indices in groups:
+        yield _register_response(*indices)
+
+
+def test_async_register_legacy_address_cannot_become_election_id() -> None:
+    endpoint = ("127.0.0.1", 50051)
+    with pytest.raises(TypeError):
+        AsyncP4RuntimeClient(endpoint, 0, None, ("127.0.0.1", 9090))  # type: ignore[misc]
+    with pytest.raises(TypeError, match="thrift_address"):
+        AsyncP4RuntimeClient(endpoint, 0, thrift_address=("127.0.0.1", 9090))  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize(("index", "value", "encoded"), [(0, 0, b"\x00"), (15, 51966, b"\xca\xfe")])
+async def test_async_register_write_request(
+    patched_aio: dict[str, Any], index: int, value: int, encoded: bytes
 ) -> None:
-    proc = MagicMock()
-    proc.returncode = 0
-    proc.communicate = AsyncMock(return_value=(b"RuntimeCmd:\n", b""))
-    mocker.patch(
-        "p4net.control.async_client.asyncio.create_subprocess_exec",
-        AsyncMock(return_value=proc),
-    )
-    mocker.patch(
-        "p4net.control.async_client.shutil.which", return_value="/usr/local/bin/simple_switch_CLI"
-    )
-    client = await _connect(patched_aio)
+    client = await _connect(patched_aio, election_id=(11, 23))
     try:
-        await client.write_register("MyIngress.test_register", index=3, value=51966)
+        await client.write_register("MyIngress.test_register", index, value)
+        rpc = patched_aio["stub"].Write
+        rpc.assert_awaited_once()
+        request = rpc.call_args.args[0]
+        assert request.device_id == client.device_id
+        assert (request.election_id.high, request.election_id.low) == (11, 23)
+        (update,) = request.updates
+        assert update.type == p4runtime_pb2.Update.MODIFY
+        entry = update.entity.register_entry
+        assert entry.register_id == 4001
+        assert entry.HasField("index") and entry.index.index == index
+        assert entry.data.bitstring == encoded
+    finally:
+        await client.disconnect()
+
+
+@pytest.mark.parametrize("index", [0, 15, None])
+async def test_async_register_read_request(patched_aio: dict[str, Any], index: int | None) -> None:
+    client = await _connect(patched_aio)
+    rpc = patched_aio["stub"].Read
+    try:
+        if index is None:
+            rpc.return_value = _register_responses(list(range(15, 7, -1)), list(range(8)))
+        else:
+            rpc.return_value = _register_responses([index])
+        result = await client.read_register("MyIngress.test_register", index, timeout=2.5)
+        assert result == (list(range(16)) if index is None else index)
+        request = rpc.call_args.args[0]
+        rpc.assert_called_once_with(request, timeout=2.5)
+        assert request.device_id == client.device_id
+        (entity,) = request.entities
+        entry = entity.register_entry
+        assert entry.register_id == 4001 and not entry.HasField("data")
+        assert entry.HasField("index") == (index is not None)
+        if index is not None:
+            assert entry.index.index == index
+    finally:
+        await client.disconnect()
+
+
+@pytest.mark.parametrize("bad", [True, 1.5, "1", -1])
+async def test_async_register_rejects_invalid_arguments_locally(
+    patched_aio: dict[str, Any], bad: Any
+) -> None:
+    client = await _connect(patched_aio)
+    name = "MyIngress.test_register"
+    try:
+        with pytest.raises(EncodingError):
+            await client.write_register(name, 0, bad)
+        with pytest.raises(EncodingError):
+            await client.write_register(name, bad, 42)
+        with pytest.raises(EncodingError):
+            await client.read_register(name, bad)
+        patched_aio["stub"].Read.assert_not_called()
+        patched_aio["stub"].Write.assert_not_called()
+    finally:
+        await client.disconnect()
+
+
+@pytest.mark.parametrize("failure", ["duplicate", "missing", "UNIMPLEMENTED", "DEADLINE_EXCEEDED"])
+async def test_async_register_partial_read_fails_and_releases_stream(
+    patched_aio: dict[str, Any], failure: str
+) -> None:
+    client = await _connect(patched_aio)
+
+    async def responses() -> AsyncIterator[Any]:
+        yield _register_response(0)
+        if failure == "duplicate":
+            yield _register_response(0)
+        elif failure != "missing":
+            raise grpc.aio.AioRpcError(grpc.StatusCode[failure], (), (), "read failed")
+
+    call = MagicMock(spec=grpc.aio.UnaryStreamCall)
+    call.__aiter__.side_effect = responses
+    call.done.return_value = failure != "duplicate"
+    stub = patched_aio["stub"]
+    stub.Read.return_value = call
+    try:
+        message = "expected 16 cells" if failure == "missing" else failure
+        with pytest.raises(P4RuntimeError, match=message):
+            await client.read_register("MyIngress.test_register")
+        stub.Read.assert_called_once()
+        if failure == "duplicate":
+            call.cancel.assert_called_once()
+        await asyncio.wait_for(client.push_pipeline(b"", b"{}"), timeout=1.0)
+    finally:
+        await client.disconnect()
+
+
+@pytest.mark.parametrize("code", [code_pb2.UNIMPLEMENTED, code_pb2.PERMISSION_DENIED])
+async def test_async_register_write_error_no_retry(patched_aio: dict[str, Any], code: int) -> None:
+    client = await _connect(patched_aio)
+    error = _batch_error([code], details="")
+    rpc = patched_aio["stub"].Write
+    rpc.side_effect = error
+    try:
+        expected = NotPrimaryError if code == code_pb2.PERMISSION_DENIED else P4RuntimeError
+        with pytest.raises(expected) as raised:
+            await client.write_register("MyIngress.test_register", 0, 17)
+        assert raised.value.__cause__ is error
+        if code == code_pb2.UNIMPLEMENTED:
+            assert "UNIMPLEMENTED" in str(raised.value)
+        rpc.assert_awaited_once()
+        assert client.is_connected
     finally:
         await client.disconnect()
 
 
 @pytest.mark.parametrize("change", ["reconnect", "p4info"])
 @pytest.mark.parametrize(
-    ("method", "args", "stdout", "expected"),
+    ("method", "args", "expected"),
     [
-        ("write_register", (4, 17), b"", None),
-        ("read_register", (4,), b"RuntimeCmd: MyIngress.test_register[4]= 53\n", 53),
-        (
-            "read_register",
-            (),
-            b"RuntimeCmd: MyIngress.test_register= " + b", ".join([b"53"] * 16) + b"\n",
-            [53] * 16,
-        ),
+        ("write_register", (4, 17), None),
+        ("read_register", (4,), 4),
+        ("read_register", (), list(range(16))),
     ],
     ids=["write", "read-cell", "read-all"],
 )
-async def test_async_register_commands_keep_their_connection_and_p4info(
+async def test_async_register_operations_keep_their_connection_and_p4info(
     patched_aio: dict[str, Any],
     mocker: MockerFixture,
     change: str,
     method: str,
     args: tuple[int, ...],
-    stdout: bytes,
     expected: int | list[int] | None,
 ) -> None:
     name = "MyIngress.test_register"
@@ -3364,9 +3482,7 @@ async def test_async_register_commands_keep_their_connection_and_p4info(
         return lookup(register)
 
     mocker.patch.object(client.info_index, "register_by_name", side_effect=note_preparation)
-    mocker.patch("p4net.control.async_client.shutil.which", return_value="simple_switch_CLI")
-    proc = MagicMock(returncode=0, communicate=AsyncMock(return_value=(stdout, b"")))
-    spawn = mocker.patch("asyncio.create_subprocess_exec", return_value=proc)
+    stub = patched_aio["stub"]
     pending = None
     reconnecting = None
     try:
@@ -3377,6 +3493,7 @@ async def test_async_register_commands_keep_their_connection_and_p4info(
                 current_index = client.info_index
                 await client.disconnect()
                 stub, replacement = _replace_async_stream(mocker)
+                stub.Write = AsyncMock()
                 stub.GetForwardingPipelineConfig = AsyncMock(
                     return_value=_pipeline_reply(current_index)
                 )
@@ -3395,10 +3512,11 @@ async def test_async_register_commands_keep_their_connection_and_p4info(
             await asyncio.wait_for(pending, timeout=1.0)
         if reconnecting is not None:
             await asyncio.wait_for(reconnecting, timeout=1.0)
-        spawn.assert_not_awaited()
-
+        for target in (patched_aio["stub"], stub):
+            target.Read.assert_not_called()
+            target.Write.assert_not_called()
+        stub.Read.return_value = _register_responses([4] if args else list(range(16)))
         assert await operation(name, *args) == expected
-        spawn.assert_awaited_once()
     finally:
         if pending is not None and not pending.done():
             pending.cancel()
@@ -3408,79 +3526,65 @@ async def test_async_register_commands_keep_their_connection_and_p4info(
         await client.disconnect()
 
 
-@pytest.mark.parametrize("interrupt", ["launch", "command", "timeout"])
-async def test_async_register_holds_lifecycle_until_thrift_child_exits(
-    patched_aio: dict[str, Any], mocker: MockerFixture, interrupt: str
+async def test_async_register_timeout_before_dispatch(patched_aio: dict[str, Any]) -> None:
+    client = await _connect(patched_aio)
+    name = "MyIngress.test_register"
+    try:
+        with pytest.raises(P4RuntimeError, match="timed out"):
+            await client.read_register(name, 0, timeout=0)
+        async with client._pipeline_lock:
+            with pytest.raises(P4RuntimeError, match="timed out"):
+                await client.write_register(name, 0, 42, timeout=0.02)
+        patched_aio["stub"].Read.assert_not_called()
+        patched_aio["stub"].Write.assert_not_called()
+        await client.write_register(name, 0, 42)
+        patched_aio["stub"].Write.assert_awaited_once()
+    finally:
+        await client.disconnect()
+
+
+async def test_async_register_rpcs_overlap_and_block_pipeline_change(
+    patched_aio: dict[str, Any],
 ) -> None:
     client = await _connect(patched_aio)
-    launched, entered, killed, finish = (asyncio.Event() for _ in range(4))
-    starting = asyncio.Event()
-    input_bytes = []
+    stub = patched_aio["stub"]
+    reading, writing, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
 
-    async def communicate(input: bytes | None = None) -> tuple[bytes, bytes]:
-        input_bytes.append(input)
-        entered.set()
-        await killed.wait()
-        await finish.wait()
-        return b"", b""
+    async def read(request: Any, *, timeout: float) -> AsyncIterator[Any]:
+        yield _register_response(4)
+        reading.set()
+        await release.wait()
 
-    proc = MagicMock(returncode=0, communicate=AsyncMock(side_effect=communicate), wait=AsyncMock())
-    proc.kill.side_effect = killed.set
+    async def write(request: Any) -> None:
+        writing.set()
+        await release.wait()
 
-    async def spawn(*args: Any, **kwargs: Any) -> Any:
-        starting.set()
-        await launched.wait()
-        return proc
-
-    mocker.patch("p4net.control.async_client.shutil.which", return_value="simple_switch_CLI")
-    mocker.patch("asyncio.create_subprocess_exec", side_effect=spawn)
-    if interrupt != "launch":
-        launched.set()
-    command = asyncio.create_task(
-        client.write_register(
-            "MyIngress.test_register", 4, 17, timeout=0.05 if interrupt == "timeout" else 5.0
-        )
-    )
-    disconnecting = None
+    stub.Read.side_effect = read
+    stub.Write.side_effect = write
+    name = "MyIngress.test_register"
+    reader = asyncio.create_task(client.read_register(name, 4))
+    writer = asyncio.create_task(client.write_register(name, 3, 17))
+    pipeline = None
     try:
-        await asyncio.wait_for(starting.wait(), timeout=1.0)
-        if interrupt == "launch":
-            command.cancel()
-            await asyncio.sleep(0)
-            assert not command.done()
-            launched.set()
-        elif interrupt == "command":
-            await asyncio.wait_for(entered.wait(), timeout=1.0)
-            command.cancel()
-
-        await asyncio.wait_for(killed.wait(), timeout=1.0)
-        disconnecting = asyncio.create_task(client.disconnect())
+        await asyncio.wait_for(asyncio.gather(reading.wait(), writing.wait()), timeout=1.0)
+        pipeline = asyncio.create_task(client.push_pipeline(b"", b"{}"))
         await asyncio.sleep(0)
-        assert client.is_connected and not disconnecting.done()
-        if interrupt != "timeout":
-            command.cancel()
-            await asyncio.sleep(0)
-            assert not command.done()
-        finish.set()
-
-        if interrupt == "timeout":
-            with pytest.raises(P4RuntimeError, match="timed out") as raised:
-                await asyncio.wait_for(command, timeout=1.0)
-            assert type(raised.value) is P4RuntimeError
-        else:
-            with pytest.raises(AsyncOperationCancelledError, match="cancelled"):
-                await asyncio.wait_for(command, timeout=1.0)
-        assert input_bytes == [
-            b"" if interrupt == "launch" else b"register_write MyIngress.test_register 4 17\n"
-        ]
-        proc.kill.assert_called_once()
-        await asyncio.wait_for(disconnecting, timeout=1.0)
+        assert client._pipeline_lock.locked()
+        stub.SetForwardingPipelineConfig.assert_not_called()
+        writer.cancel()
+        with pytest.raises(AsyncOperationCancelledError, match="write_register cancelled"):
+            await asyncio.wait_for(writer, timeout=1.0)
+        assert not pipeline.done()
+        stub.SetForwardingPipelineConfig.assert_not_called()
+        release.set()
+        assert await asyncio.wait_for(reader, timeout=1.0) == 4
+        await asyncio.wait_for(pipeline, timeout=1.0)
+        stub.SetForwardingPipelineConfig.assert_awaited_once()
     finally:
-        launched.set()
-        finish.set()
-        await asyncio.gather(command, return_exceptions=True)
-        if disconnecting is not None:
-            await asyncio.gather(disconnecting, return_exceptions=True)
+        release.set()
+        await asyncio.gather(reader, writer, return_exceptions=True)
+        if pipeline is not None:
+            await asyncio.gather(pipeline, return_exceptions=True)
         await client.disconnect()
 
 

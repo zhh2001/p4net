@@ -53,8 +53,8 @@ Rendering topology diagrams as SVG, PNG or PDF requires Graphviz (`sudo apt inst
 
 The [single-switch](../examples/int.md) and [multi-hop INT examples](../examples/int-multi-hop.md) set switch IDs with the synchronous client. Check which P4Net version you are running.
 
-- **P4Net 1.x** introduced register access in 1.2.0. These releases use `simple_switch_CLI` over Thrift. The tool must be on the experiment's `PATH`.
-- **2.0 development checkout** uses P4Runtime `RegisterEntry` for synchronous reads and writes. Use [BMv2 1.15.9](https://github.com/p4lang/behavioral-model/releases/tag/1.15.9) or later with [PI 0.1.7](https://github.com/p4lang/PI/releases/tag/v0.1.7) or later. When building from source, install PI first, then rebuild `simple_switch_grpc`. Only the async client still needs `simple_switch_CLI` for register access.
+- **P4Net 1.x** introduced register access in 1.2.0. These releases use `simple_switch_CLI` over Thrift. The tool must be on the experiment's `PATH`. When constructing a 1.x client yourself, pass `thrift_address=(host, port)`. The clients provided by `Network` already have this address.
+- **2.0 development checkout** uses P4Runtime `RegisterEntry` for both synchronous and asynchronous register access. Use [BMv2 1.15.9](https://github.com/p4lang/behavioral-model/releases/tag/1.15.9) or later with [PI 0.1.7](https://github.com/p4lang/PI/releases/tag/v0.1.7) or later. When building from source, install PI first, then rebuild `simple_switch_grpc`. Neither client needs `simple_switch_CLI`. You can still [inspect registers with the BMv2 CLI](../examples/int.md) while the switch is running.
 
 ## Install the CLI with pipx { #install-cli }
 

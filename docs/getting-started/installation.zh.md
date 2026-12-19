@@ -53,8 +53,8 @@ sysctl --version
 
 [单交换机 INT 示例](../examples/int.md)和[多跳 INT 示例](../examples/int-multi-hop.md)都用同步客户端设置交换机 ID。运行前请确认所用的 P4Net 版本。
 
-- **P4Net 1.x** 从 1.2.0 起支持寄存器读写，通过 `simple_switch_CLI` 和 Thrift 访问。运行实验时，`PATH` 中需要有这个工具。
-- **2.0 开发版**的同步客户端通过 P4Runtime `RegisterEntry` 读写寄存器。请使用 [BMv2 1.15.9](https://github.com/p4lang/behavioral-model/releases/tag/1.15.9) 或更高版本，并搭配 [PI 0.1.7](https://github.com/p4lang/PI/releases/tag/v0.1.7) 或更高版本。从源码构建时，先安装 PI，再重新构建 `simple_switch_grpc`。目前只有异步客户端读写寄存器时还需要 `simple_switch_CLI`。
+- **P4Net 1.x** 从 1.2.0 起支持寄存器读写，通过 `simple_switch_CLI` 和 Thrift 访问。运行实验时，`PATH` 中需要有这个工具。自行构造 1.x 客户端时需传入 `thrift_address=(host, port)`，`Network` 提供的客户端已配置该地址。
+- **2.0 开发版**的同步和异步客户端都通过 P4Runtime `RegisterEntry` 读写寄存器。请使用 [BMv2 1.15.9](https://github.com/p4lang/behavioral-model/releases/tag/1.15.9) 或更高版本，并搭配 [PI 0.1.7](https://github.com/p4lang/PI/releases/tag/v0.1.7) 或更高版本。从源码构建时，先安装 PI，再重新构建 `simple_switch_grpc`。两个客户端都无需安装 `simple_switch_CLI`。交换机运行期间，仍可用 [BMv2 官方 CLI 查看寄存器](../examples/int.md)。
 
 ## 通过 pipx 安装 CLI { #install-cli }
 

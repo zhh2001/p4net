@@ -16,7 +16,7 @@ description: 确定版本、验证候选代码，构建并检查 wheel 和源码
 | 次版本 `X.Y.0` | 保持兼容的公开接口新增。 |
 | 主版本 `X.0.0` | 按[弃用规则](../api-stability.md#弃用流程)对稳定接口进行不兼容变更。 |
 
-对照上一版本核对名称、签名、文档规定的行为和拓扑快照格式，按各接口的 [API 稳定性约定](../api-stability.md) 判断兼容性。准备 2.0 时，核对[同步寄存器迁移](../api-stability.md#register-migration)及其弃用警告期例外。有调用方式变更时，写明迁移步骤。
+对照上一版本核对名称、签名、文档规定的行为和拓扑快照格式，按各接口的 [API 稳定性约定](../api-stability.md) 判断兼容性。准备 2.0 时，核对[寄存器访问迁移](../api-stability.md#register-migration)及其弃用警告期例外。有调用方式变更时，写明迁移步骤。
 
 ## 验证候选版本
 
@@ -37,7 +37,7 @@ sudo env "PATH=$PATH" "$(command -v python)" -m pytest \
 
 三个 pytest 开关在同一次运行中启用。不同 Python 环境串行测试，避免共享的命名空间和接口清理相互影响。记录 Python、p4c、BMv2 版本、测试结果、警告、跳过及未选中的用例，并检查测试命名空间、接口和 BMv2 进程已回收。
 
-[CI 工作流](https://github.com/zhh2001/p4net/blob/main/.github/workflows/ci.yml)在 Ubuntu 22.04 和 24.04 上用 Python 3.10~3.15 运行默认测试集。Ubuntu 24.04 和 Python 3.12 还用于安装包检查和 root 集成测试。P4 工具链任务使用 p4c 和 BMv2，检查无 CLI 时的 160 位寄存器读写、主控权转移后对原主控写入的拒绝、异步并发示例的连通性和经过两台交换机的双向 TCP 转发。完整工具链测试按上面的命令在 Linux 环境中执行。文档工作流使用 Python 3.10、3.12 严格构建。最终候选提交的两个工作流都应通过。
+[CI 工作流](https://github.com/zhh2001/p4net/blob/main/.github/workflows/ci.yml)在 Ubuntu 22.04 和 24.04 上用 Python 3.10~3.15 运行默认测试集。Ubuntu 24.04 和 Python 3.12 还用于安装包检查和 root 集成测试。P4 工具链任务使用 p4c 和 BMv2，验证两个客户端在没有 CLI 时都能读写 160 位寄存器。它还检查交换机能否拒绝来自原主控和异步备用控制器的越权写入。该任务还检查异步并发示例的连通性和经过两台交换机的双向 TCP 转发。完整工具链测试按上面的命令在 Linux 环境中执行。文档工作流使用 Python 3.10、3.12 严格构建。最终候选提交的两个工作流都应通过。
 
 ## 更新版本与变更日志
 
