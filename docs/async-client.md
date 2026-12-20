@@ -4,7 +4,7 @@ description: Connecting the async P4Runtime client, managing primary status, pro
 
 # Async client
 
-`AsyncP4RuntimeClient` uses `grpc.aio` for concurrent switch programming and PacketIn handling in an event loop. It shares table encodings and the exception hierarchy with `P4RuntimeClient`, but some methods, call patterns, and return types differ. It has been a [stable API](api-stability.md#p4netcontrol) in p4net 1.x since 1.7.0.
+`AsyncP4RuntimeClient` uses `grpc.aio` for concurrent switch programming and PacketIn handling in an event loop. It shares table encodings and the exception hierarchy with `P4RuntimeClient`, but some methods, call patterns, and return types differ. It has been a [stable API](api-stability.md#p4netcontrol) since P4Net 1.7.0.
 
 ## Complete example
 
@@ -110,7 +110,7 @@ Use `set_pipeline_config(action="COMMIT")` or `await push_pipeline(action="COMMI
 
 The switch can apply a pipeline change even if the client times out. Both clients clear their cached P4Info when they cannot confirm the result of a dispatched change. Reconnect to restore the index, or use `get_pipeline_config()` on the sync client. `VERIFY` and explicit rejections of a change keep the current index.
 
-## Register access in the 2.0 development checkout { #async-registers }
+## Register access { #async-registers }
 
 Both clients use P4Runtime `RegisterEntry`. Check the [BMv2 and PI versions](getting-started/installation.md#register-access) and [constructor changes](api-stability.md#register-migration) when upgrading from 1.x.
 
@@ -163,7 +163,7 @@ async def program_switches(clients: list[AsyncP4RuntimeClient]) -> None:
 
 This overlaps the time spent waiting for RPC responses across switches. Total time depends on the number of requests and the switches' processing speed.
 
-On either client, a pipeline push waits for active table and counter operations on that client. In the 2.0 development checkout, both clients also wait for their own register operations. Queued operations check that their P4Info is still current before sending.
+On either client, a pipeline push waits for active table, counter and register operations on that client. Queued operations check that their P4Info is still current before sending.
 
 If a pipeline change overlaps an operation on the other `RunningSwitch` connection, the later operation raises `P4RuntimeError`. Retry after the in-progress operation finishes.
 

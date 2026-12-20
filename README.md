@@ -37,7 +37,9 @@ See the [architecture documentation](https://zhh2001.github.io/p4net/architectur
 - Required [Linux networking tools](https://zhh2001.github.io/p4net/getting-started/installation/#required-external-tools)
 - Root privileges for network orchestration
 
-The 2.0 development checkout works with or without Thrift. On a Thrift-enabled build, `s1 cli` opens the optional `simple_switch_CLI`. Both clients access registers over P4Runtime. This requires BMv2 1.15.9 or later and PI 0.1.7 or later. See the [register requirements](https://zhh2001.github.io/p4net/getting-started/installation/#register-access) for differences from the published 1.x package.
+P4Net 2.0 runs with or without Thrift. Both clients [access registers over P4Runtime](https://zhh2001.github.io/p4net/getting-started/installation/#register-access), which requires BMv2 1.15.9 or later with PI 0.1.7 or later. On a Thrift-enabled build, [`s1 cli`](https://zhh2001.github.io/p4net/cli/#switch-cli) opens the optional `simple_switch_CLI`.
+
+Upgrading from 1.x? Remove `thrift_address` from client constructors and `thrift_port` from switch definitions. See the [2.0 migration guide](https://zhh2001.github.io/p4net/api-stability/#register-migration) for the keyword-only arguments and topology snapshot changes.
 
 ## Installation
 

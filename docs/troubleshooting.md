@@ -58,7 +58,7 @@ sudo env "PATH=/opt/p4-tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/b
   p4net topology.py
 ```
 
-## Register access fails in the 2.0 development checkout
+## Register access fails in P4Net 2.0
 
 If the constructor rejects `thrift_address`, remove that argument from either client. For `AsyncP4RuntimeClient`, pass an explicit election ID by keyword. See the [migration guide](api-stability.md#register-migration).
 
@@ -72,7 +72,7 @@ If `write_register()` raises `NotPrimaryError`, check which controller holds pri
 
 On a timeout, p4net saves a `s1.startup-<pid>-<timestamp>.json` diagnostic file beside the switch log and includes its path in the exception. It records the last listener observations and the process and thread states before startup rollback stops BMv2. Check this file when the switch log is empty. Unreadable procfs entries are listed in `read_errors`; an unavailable diagnostic file leaves the original timeout error intact.
 
-In the 2.0 development checkout, startup checks the gRPC port. The first switch defaults to 50051. The default increases by one for each subsequent switch. Check the first listener with the following command.
+P4Net 2.0 checks the gRPC port. The first switch defaults to 50051. The default increases by one for each subsequent switch. Check the first listener with the following command.
 
 ```bash
 sudo ss -ltnp 'sport = :50051'

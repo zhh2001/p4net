@@ -8,7 +8,7 @@ P4Net uses Python's standard `logging` module. Its loggers are grouped under `p4
 
 ## Logger names
 
-The `p4net` logger and the `p4net.topo`, `p4net.network`, `p4net.control`, `p4net.runtime`, `p4net.compiler`, and `p4net.cli` subtrees are stable in 1.x. Use these names for filters and level settings you want to keep across releases. Individual module names, message text, and the level of a specific event may change. See the [API stability policy](api-stability.md#logger-namespace).
+The `p4net` logger and the `p4net.topo`, `p4net.network`, `p4net.control`, `p4net.runtime`, `p4net.compiler`, and `p4net.cli` subtrees are stable in 2.x. Use these names for filters and level settings you want to keep across releases. Individual module names, message text, and the level of a specific event may change. See the [API stability policy](api-stability.md#logger-namespace).
 
 ## CLI verbosity
 

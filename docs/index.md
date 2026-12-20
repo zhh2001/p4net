@@ -79,4 +79,4 @@ The script prints `True` when `h1` receives a reply from `h2`. The network shuts
 
 ## Project status
 
-P4Net **v1.13.1** is a stable release. See the [changelog](changelog.md), [API stability policy](api-stability.md), and [roadmap](roadmap.md).
+This documentation covers P4Net **v2.0.0**. If you use 1.x, start with the [2.0 migration guide](api-stability.md#register-migration). See the [changelog](changelog.md), [API stability policy](api-stability.md), and [roadmap](roadmap.md).

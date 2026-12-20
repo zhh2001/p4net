@@ -4,7 +4,7 @@ description: 异步 P4Runtime 客户端的连接、主控权、表项操作、�
 
 # 异步客户端
 
-`AsyncP4RuntimeClient` 使用 `grpc.aio`，适合并发配置多台交换机，或在事件循环中接收 PacketIn。它与同步客户端 `P4RuntimeClient` 使用相同的表项编码和异常体系，但调用方式、部分方法和返回值不同。该接口自 1.7.0 起属于 1.x 的[稳定 API](api-stability.md#p4netcontrol)。
+`AsyncP4RuntimeClient` 使用 `grpc.aio`，适合并发配置多台交换机，或在事件循环中接收 PacketIn。它与同步客户端 `P4RuntimeClient` 使用相同的表项编码和异常体系，但调用方式、部分方法和返回值不同。该接口自 1.7.0 起属于[稳定 API](api-stability.md#p4netcontrol)。
 
 ## 完整示例
 
@@ -110,7 +110,7 @@ StreamChannel 结束或报错后，客户端会清除连接和主控状态并关
 
 即使客户端等待超时，交换机也可能已经应用流水线变更。变更请求发出后，如果无法确认结果，客户端会清除缓存的 P4Info。重连可以恢复索引，同步客户端也可以直接调用 `get_pipeline_config()` 回读。`VERIFY` 或交换机明确拒绝变更时，客户端会保留当前索引。
 
-## 2.0 开发版的寄存器访问 { #async-registers }
+## 寄存器访问 { #async-registers }
 
 同步和异步客户端都通过 P4Runtime `RegisterEntry` 访问寄存器。从 1.x 升级时，请核对 [BMv2 和 PI 版本](getting-started/installation.md#register-access)及[构造参数的变化](api-stability.md#register-migration)。
 
@@ -163,7 +163,7 @@ async def program_switches(clients: list[AsyncP4RuntimeClient]) -> None:
 
 这样可以让多个交换机的 RPC 同时等待响应，实际耗时取决于请求量和交换机处理速度。
 
-同步和异步客户端下发流水线前都会等待本客户端正在执行的表项和计数器操作。2.0 开发版中，两个客户端还会等待各自的寄存器操作完成。排队的操作在发送前会检查 P4Info 是否仍然有效。
+同步和异步客户端下发流水线前，都会等待本客户端正在执行的表项、计数器和寄存器操作完成。排队的操作在发送前会检查 P4Info 是否仍然有效。
 
 同一 `RunningSwitch` 的两个客户端并发操作时，如果一路的流水线变更与另一路正在执行的操作冲突，后到的操作会抛出 `P4RuntimeError`。等待正在执行的操作结束后即可重试。
 

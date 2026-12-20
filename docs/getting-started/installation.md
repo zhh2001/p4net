@@ -26,8 +26,8 @@ Install the P4 compiler and BMv2 using their upstream instructions. If you run P
 - **p4c**: follow the [packaged installation instructions](https://github.com/p4lang/p4c#installing-packaged-versions-of-p4c), or build it from source. The installation must include the BMv2 backend and the `core.p4` and `v1model.p4` headers.
 - Build **BMv2** using the [`simple_switch_grpc` instructions](https://github.com/p4lang/behavioral-model/blob/1.15.9/targets/simple_switch_grpc/README.md#dependencies-and-build-steps). Build PI with Protobuf/gRPC support first. Choose the BMv2 build for your P4Net version.
 
-    - **Published 1.x** requires a Thrift-enabled BMv2 build. With Autotools, use `./configure --with-pi --with-thrift`. The first switch defaults to gRPC port 50051 and Thrift port 9090.
-    - **2.0 development checkout** checks only the gRPC listener. Use `./configure --with-pi --without-thrift` for P4Runtime alone. For manual inspection with [`s1 cli`](../cli.md#switch-cli), use `./configure --with-pi --with-thrift` and install `simple_switch_CLI` on the experiment's `PATH`. P4Net automatically detects support from `simple_switch_grpc --help` and requests a dynamic port on Thrift builds.
+    - **P4Net 2.0** checks only the gRPC listener. Use `./configure --with-pi --without-thrift` for P4Runtime alone. For manual inspection with [`s1 cli`](../cli.md#switch-cli), use `./configure --with-pi --with-thrift` and install `simple_switch_CLI` on the experiment's `PATH`. P4Net automatically detects support from `simple_switch_grpc --help` and requests a dynamic port on Thrift builds.
+    - **P4Net 1.x** requires a Thrift-enabled BMv2 build. With Autotools, use `./configure --with-pi --with-thrift`. The first switch defaults to gRPC port 50051 and Thrift port 9090.
 
 p4net uses these commands:
 
@@ -56,8 +56,8 @@ Rendering topology diagrams as SVG, PNG or PDF requires Graphviz (`sudo apt inst
 
 The [single-switch](../examples/int.md) and [multi-hop INT examples](../examples/int-multi-hop.md) set switch IDs with the synchronous client. Check which P4Net version you are running.
 
+- **P4Net 2.0** uses P4Runtime `RegisterEntry` for both synchronous and asynchronous register access. Use [BMv2 1.15.9](https://github.com/p4lang/behavioral-model/releases/tag/1.15.9) or later with [PI 0.1.7](https://github.com/p4lang/PI/releases/tag/v0.1.7) or later. When building from source, install PI first, then rebuild `simple_switch_grpc`. Neither client needs `simple_switch_CLI`. With Thrift enabled, you can also [inspect registers with the BMv2 CLI](../examples/int.md).
 - **P4Net 1.x** introduced register access in 1.2.0. These releases use `simple_switch_CLI` over Thrift. The tool must be on the experiment's `PATH`. When constructing a 1.x client yourself, pass `thrift_address=(host, port)`. The clients provided by `Network` already have this address.
-- **2.0 development checkout** uses P4Runtime `RegisterEntry` for both synchronous and asynchronous register access. Use [BMv2 1.15.9](https://github.com/p4lang/behavioral-model/releases/tag/1.15.9) or later with [PI 0.1.7](https://github.com/p4lang/PI/releases/tag/v0.1.7) or later. When building from source, install PI first, then rebuild `simple_switch_grpc`. Neither client needs `simple_switch_CLI`. With Thrift enabled, you can also [inspect registers with the BMv2 CLI](../examples/int.md).
 
 ## Install the CLI with pipx { #install-cli }
 
@@ -72,6 +72,7 @@ With pipx 1.6.0 or newer, pass `--global` after `install`.
 
 ```bash
 sudo pipx install --global p4net
+sudo pipx list --global
 ```
 
 With older pipx versions, such as pipx 1.4.3 in Ubuntu 24.04's default repositories, specify the same [global installation directories](https://pipx.pypa.io/stable/how-to/configure-paths.html#install-for-all-users) explicitly.
@@ -79,11 +80,12 @@ With older pipx versions, such as pipx 1.4.3 in Ubuntu 24.04's default repositor
 ```bash
 sudo PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin \
   PIPX_MAN_DIR=/usr/local/share/man pipx install p4net
+sudo PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx list
 ```
 
 ## Verify the installation
 
-Check that `sudo` can find and run the CLI.
+Check the P4Net version shown by `pipx list`. If you have 1.x, review the [2.0 migration guide](../api-stability.md#register-migration) before upgrading. Then check that `sudo` can find and run the CLI.
 
 ```bash
 sudo p4net --help
@@ -99,6 +101,7 @@ To import p4net in your own Python project or use additional Python dependencies
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install p4net
+python -c "import p4net; print(p4net.__version__)"
 ```
 
 With this environment active, use its p4net entry point when following a CLI example.

@@ -39,7 +39,7 @@ sudo ip netns exec h1 ping -c 3 -W 1 10.0.0.2
 [switch=1 ts=2754336us egress=2 queue=0 next_proto=0x0800] 10.0.0.1 -> 10.0.0.2
 ```
 
-监听器显示三个帧后自动退出。在 2.0 开发版中，如果 BMv2 已启用 Thrift，且已安装 `simple_switch_CLI`，可以用 [`s1 cli`](../cli.md#switch-cli) 核对交换机 ID。
+监听器显示三个帧后自动退出。在 P4Net 2.0 中，如果 BMv2 已启用 Thrift，且已安装 `simple_switch_CLI`，可以用 [`s1 cli`](../cli.md#switch-cli) 核对交换机 ID。
 
 ```text
 p4net> s1 cli

@@ -116,7 +116,7 @@ The default cache is `~/.cache/p4net/compiler/`. Each `CompileResult` records th
 
 ### `p4net.control`
 
-`P4RuntimeClient` provides synchronous connection, arbitration, pipeline installation, table operations, counters, multicast groups, and PacketIn/PacketOut. `AsyncP4RuntimeClient` uses `grpc.aio` for awaited RPC operations and async packet handling. In the 2.0 development checkout, both clients use P4Runtime `RegisterEntry` over their existing gRPC connections. Each client writes with its own election ID.
+`P4RuntimeClient` provides synchronous connection, arbitration, pipeline installation, table operations, counters, multicast groups, and PacketIn/PacketOut. `AsyncP4RuntimeClient` uses `grpc.aio` for awaited RPC operations and async packet handling. Both clients use P4Runtime `RegisterEntry` over their existing gRPC connections. Each client writes with its own election ID.
 
 `P4InfoIndex` resolves names, IDs, match types, bit widths, and controller metadata. The codec functions encode values and format decoded matches. The formatters use IPv4 for 32-bit fields, MAC for 48-bit fields, IPv6 for 128-bit fields, and decimal for other widths.
 

@@ -365,8 +365,7 @@ class RunningSwitch:
             NetworkNotRunningError: if the network has retired this switch during shutdown.
             NetworkError: if the network uses an external controller.
 
-        **Stable** in p4net 1.x since version 1.7.0 — see
-        ``AsyncP4RuntimeClient``.
+        **Stable** since p4net 1.7.0. See ``AsyncP4RuntimeClient``.
         """
         with self._async_client_lock:
             if self._stopped:

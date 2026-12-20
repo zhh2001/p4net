@@ -112,7 +112,7 @@ h2    10.0.0.2/24  fd00::2/64   h2-eth0
 
 ### `switches`
 
-列出每台交换机的 gRPC 地址、BMv2 进程 PID 和日志文件路径。使用外部控制器时，还会显示设备 ID。2.0 开发版的 `thrift_port` 列显示 BMv2 官方 CLI 当前使用的端口，`-` 表示未检测到监听端口。
+列出每台交换机的 gRPC 地址、BMv2 进程 PID 和日志文件路径。使用外部控制器时，还会显示设备 ID。P4Net 2.0 的 `thrift_port` 列显示 BMv2 官方 CLI 当前使用的端口，`-` 表示未检测到监听端口。
 
 ### `pingall [count] [timeout]`
 
@@ -224,7 +224,7 @@ hello
 
 ### `<switch> cli` { #switch-cli }
 
-在 2.0 开发版中，输入 `s1 cli` 即可打开连接到 `s1` 的 BMv2 官方工具 `simple_switch_CLI`。使用外部控制器时，等控制器下发流水线后也可使用。请[启用 BMv2 的 Thrift 支持](getting-started/installation.md#required-external-tools)，并确保实验进程能从 `PATH` 找到 `simple_switch_CLI`。
+在 P4Net 2.0 中，输入 `s1 cli` 即可打开连接到 `s1` 的 BMv2 官方工具 `simple_switch_CLI`。使用外部控制器时，等控制器下发流水线后也可使用。请[启用 BMv2 的 Thrift 支持](getting-started/installation.md#required-external-tools)，并确保实验进程能从 `PATH` 找到 `simple_switch_CLI`。
 
 ```text
 p4net> switches

@@ -79,4 +79,4 @@ sudo .venv/bin/python demo.py
 
 ## 项目状态
 
-P4Net **v1.13.1** 为稳定版本。参见[变更日志](changelog.md)、[API 稳定性约定](api-stability.md)和[路线图](roadmap.md)。
+本文档适用于 P4Net **v2.0.0**。从 1.x 升级时，请先阅读 [2.0 迁移指南](api-stability.md#register-migration)。另见[变更日志](changelog.md)、[API 稳定性约定](api-stability.md)和[路线图](roadmap.md)。

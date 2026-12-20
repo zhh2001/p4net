@@ -8,7 +8,7 @@ P4Net 使用 Python 标准库的 `logging` 模块。各个日志器都归在 `p4
 
 ## 日志器名称
 
-`p4net` 日志器以及 `p4net.topo`、`p4net.network`、`p4net.control`、`p4net.runtime`、`p4net.compiler` 和 `p4net.cli` 子树在 1.x 内保持稳定。长期使用的日志过滤规则和级别设置可以基于这些名称。具体模块的日志器名称、日志文本和单个事件的日志级别可能调整。详见 [API 稳定性约定](api-stability.md#日志命名空间)。
+`p4net` 日志器以及 `p4net.topo`、`p4net.network`、`p4net.control`、`p4net.runtime`、`p4net.compiler` 和 `p4net.cli` 子树在 2.x 内保持稳定。长期使用的日志过滤规则和级别设置可以基于这些名称。具体模块的日志器名称、日志文本和单个事件的日志级别可能调整。详见 [API 稳定性约定](api-stability.md#日志命名空间)。
 
 ## 命令行日志级别
 

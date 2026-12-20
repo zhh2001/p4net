@@ -4,4 +4,4 @@ import p4net
 
 
 def test_version() -> None:
-    assert p4net.__version__ == "1.13.1"
+    assert p4net.__version__ == "2.0.0"

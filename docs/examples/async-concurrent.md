@@ -57,4 +57,4 @@ Each host is on its own IPv4 subnet. `setup(net)` adds a `/32` on-link route and
 ## See also
 
 - [Async client](../async-client.md) — overview, mastership patterns, cancellation semantics.
-- [API Stability](../api-stability.md) — `AsyncP4RuntimeClient` is Stable in 1.x since 1.7.0.
+- [API Stability](../api-stability.md) covers `AsyncP4RuntimeClient`, stable since 1.7.0.

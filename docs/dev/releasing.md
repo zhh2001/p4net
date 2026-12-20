@@ -16,7 +16,7 @@ Fix the release scope before final verification. Record unresolved issues and de
 | Minor, `X.Y.0` | Compatible additions to the public API. |
 | Major, `X.0.0` | Incompatible changes to stable APIs under the [deprecation policy](../api-stability.md#deprecation-policy). |
 
-Review names, signatures, documented behavior and the topology snapshot format against the previous release. Apply the [API stability rules](../api-stability.md) to each affected interface. For 2.0, review the [register migration](../api-stability.md#register-migration) and its exception to the warning period. Document migration steps for affected callers.
+Review names, signatures, documented behavior and the topology snapshot format against the previous release. Apply the [API stability rules](../api-stability.md) to each affected interface. Document upgrade steps and any exceptions to the warning period, as in the [2.0 migration guide](../api-stability.md#register-migration).
 
 ## Verify the candidate
 

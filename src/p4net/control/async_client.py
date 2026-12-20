@@ -7,7 +7,7 @@ close each client's gRPC resources on the event loop where it connected.
 Sync and async clients have separate channels and election IDs. Coordinate
 primary status explicitly when connecting both to the same device.
 
-The public API is stable in p4net 1.x since version 1.7.0. See
+The public API has been stable since p4net 1.7.0. See
 ``docs/api-stability.md`` for the contract.
 """
 
@@ -65,7 +65,7 @@ class _PacketInClosed(NamedTuple):
 
 
 class AsyncP4RuntimeClient:
-    """Async parallel to ``P4RuntimeClient``. **Stable** in 1.x since 1.7.0."""
+    """Async parallel to ``P4RuntimeClient``. **Stable** since 1.7.0."""
 
     def __init__(
         self,

@@ -4,15 +4,15 @@ description: Public API stability tiers, deprecation rules, and classifications 
 
 # API stability
 
-Stable APIs remain compatible throughout p4net 1.x. The tables below classify the exports in each package's `__all__`. A class's tier also applies to its documented constructor, methods, and properties unless a member has a separate entry. The top-level `p4net.Network` export is the same class as `p4net.network.Network`.
+Stable APIs remain compatible within each major version of P4Net. The tables below classify the exports in each package's `__all__`. A class's tier also applies to its documented constructor, methods, and properties unless a member has a separate entry. The top-level `p4net.Network` export is the same class as `p4net.network.Network`.
 
 ## Stability tiers
 
 | Tier | Compatibility rule |
 | --- | --- |
-| Stable | Names, signatures, and documented behavior remain compatible in 1.x. Incompatible changes require the deprecation cycle and a new major version. |
+| Stable | Names, signatures, and documented behavior remain compatible throughout 2.x. Incompatible changes require the deprecation cycle and a new major version. |
 | Provisional | Incompatible changes may appear in a minor release after the deprecation cycle. |
-| Experimental | Interfaces may change without advance notice, including within 1.x. |
+| Experimental | Interfaces may change without advance notice. |
 | Internal | No public compatibility commitment. This includes private members and implementation details not exported by a package. |
 
 Bug fixes that restore documented behavior and compatible additions, such as keyword-only parameters with defaults, do not require a deprecation cycle.
@@ -23,13 +23,21 @@ Deprecated stable and provisional APIs emit `DeprecationWarning` when called. Th
 
 For example, an API deprecated in 1.2 remains available in 1.3. A provisional API may change incompatibly or be removed in 1.4 at the earliest. A stable API must also complete this cycle, but may only change incompatibly or be removed in the next major version. Experimental APIs do not require this cycle.
 
-## Switch startup and register access in the 2.0 development checkout { #register-migration }
+## Migrating from 1.x to 2.0 { #register-migration }
 
-The 2.0 migration drops the Thrift configuration arguments below without the two-minor-release warning period. Published 1.x APIs stay unchanged.
+P4Net 2.0 removes the Thrift configuration arguments and makes the parameters below keyword-only without the usual two-minor-release warning period. The 1.x API stays unchanged.
+
+### Switch startup and topology snapshots
+
+If your experiment uses only P4Runtime, you can use a BMv2 build without Thrift. For `simple_switch_CLI` access, keep a Thrift-enabled build.
 
 Remove `thrift_port` from `Topology.add_switch()`, `P4Switch` and `BMv2Switch`. When creating `P4Switch` directly, pass `cpu_port`, `log_level` and `pcap_enabled` by keyword. `Topology.from_dict()` ignores the old `thrift_port` field and `to_dict()` omits it. Keep `grpc_port` to select the P4Runtime port.
 
 For manual inspection, use [`s1 cli`](cli.md#switch-cli) or read `net.switch("s1").bmv2.thrift_port`. This read-only property returns the current CLI port or `None` when unavailable. The port may change on restart.
+
+`Network` keeps the CLI ports separate from all planned gRPC ports. If you launch multiple `BMv2Switch` instances directly, collect their gRPC ports in a set before starting any switch and pass the same set to each `start(reserved_ports=ports)` call. On a Thrift-enabled build, each call adds the chosen CLI port to the set.
+
+### P4Runtime clients and registers
 
 Remove `thrift_address` when constructing `P4RuntimeClient` or `AsyncP4RuntimeClient`. The async constructor now takes `election_id` by keyword only. If you passed the Thrift address and election ID as positional arguments, drop the address and use `election_id=(high, low)`. The [async example](async-client.md#async-registers) shows how to choose a primary controller.
 

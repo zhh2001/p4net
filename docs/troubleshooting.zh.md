@@ -58,7 +58,7 @@ sudo env "PATH=/opt/p4-tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/b
   p4net topology.py
 ```
 
-## 2.0 开发版的寄存器读写失败
+## P4Net 2.0 的寄存器读写失败
 
 如果创建客户端时报错，提示不接受 `thrift_address`，请删除该参数。自行构造 `AsyncP4RuntimeClient` 时，如需指定选举 ID，请使用关键字参数 `election_id=`。详见[迁移说明](api-stability.md#register-migration)。
 
@@ -72,7 +72,7 @@ sudo env "PATH=/opt/p4-tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/b
 
 等待超时时，p4net 会在交换机日志旁保存 `s1.startup-<pid>-<timestamp>.json` 诊断文件，并在异常中给出路径。文件保留最后一次监听检查结果，以及启动回滚停止 BMv2 前的进程和线程状态。交换机日志为空时可查看该文件。无法读取的 procfs 项会列在 `read_errors` 中；诊断文件写入失败时仍报告原始超时错误。
 
-2.0 开发版在启动时检查 gRPC 端口。第一台交换机默认使用 50051，后续交换机的默认端口依次加一。可用以下命令检查第一台交换机的监听端口。
+P4Net 2.0 在启动时检查 gRPC 端口。第一台交换机默认使用 50051，后续交换机的默认端口依次加一。可用以下命令检查第一台交换机的监听端口。
 
 ```bash
 sudo ss -ltnp 'sport = :50051'

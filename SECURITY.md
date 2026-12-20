@@ -58,8 +58,8 @@ operations, including subprocesses launched by p4net.
   unencrypted connection. Use an authenticated, encrypted channel if you
   forward this traffic across hosts.
 - **BMv2 Thrift** listens on all IPv4 interfaces in the switch process's
-  network namespace when compiled in. In the 2.0 development checkout,
-  the kernel assigns a port at startup. Commands on this port bypass
+  network namespace when compiled in. P4Net 2.0 selects a dynamic
+  port at startup. Commands on this port bypass
   P4Runtime arbitration. Build BMv2 without Thrift if you do not need
   `simple_switch_CLI`. Otherwise, isolate the experiment in its own network
   namespace or restrict access with a firewall.
@@ -72,6 +72,7 @@ operations, including subprocesses launched by p4net.
 
 | Version | Status                                                       |
 | ------- | ------------------------------------------------------------ |
+| 2.x     | Supported. Security fixes shipped as patch releases.         |
 | 1.x     | Supported. Security fixes shipped as patch releases.         |
 | 0.2.x   | Security fixes only, until 2026-12-31.                       |
 | 0.1.x   | Unsupported.                                                 |

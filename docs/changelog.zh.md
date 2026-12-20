@@ -4,6 +4,19 @@ description: p4net 的各版本变更与升级说明，以及完整英文版本�
 
 # 变更日志
 
+## 2.0.0 · 2026-12-20
+
+- 同步和异步客户端通过 P4Runtime `RegisterEntry` 读写 `bit<W>` 寄存器，不再回退到 Thrift。读写寄存器需要 [BMv2 1.15.9 和 PI 0.1.7 或更高版本](getting-started/installation.md#register-access)。
+- `read_register()` 和 `write_register()` 的签名和返回类型保持不变。备用控制器可以读取寄存器，写入时会抛出 `NotPrimaryError`。客户端下发流水线前会等待正在执行的寄存器操作完成。
+- 启动交换机时只检查 gRPC 监听端口的归属。BMv2 可禁用 Thrift。启用时，`switches` 显示动态分配的 CLI 端口，`s1 cli` 可打开官方工具 `simple_switch_CLI`。只读属性 `net.switch("s1").bmv2.thrift_port` 返回当前端口，不可用时返回 `None`。
+- 直接启动多台交换机时，可向 `BMv2Switch.start(reserved_ports=ports)` 传入同一个集合，初始值为所有交换机的 gRPC 端口。交换机会将分配到的 CLI 端口加入集合。使用 `Network` 时由框架自动处理。
+
+### 从 1.x 升级
+
+- 构造 `P4RuntimeClient` 和 `AsyncP4RuntimeClient` 时删除 `thrift_address`。异步客户端的 `election_id` 改用关键字传入。
+- 调用 `Topology.add_switch()`、`P4Switch` 或 `BMv2Switch` 时删除 `thrift_port`。直接构造 `P4Switch` 时，`cpu_port`、`log_level` 和 `pcap_enabled` 改用关键字传入。导入旧拓扑快照时会忽略 `thrift_port`，导出时不再包含该字段。
+- 本次不兼容变更不经过常规弃用警告期。详见[迁移指南](api-stability.md#register-migration)。
+
 ## 1.13.1 · 2026-12-13
 
 - README 和文档补充了 P4Net 的原生 P4 架构、工具链依赖和适用的实验场景。

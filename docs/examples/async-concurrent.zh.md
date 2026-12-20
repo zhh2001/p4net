@@ -57,4 +57,4 @@ h3     1    1    -
 ## 相关阅读
 
 - [异步客户端](../async-client.md)——总览、主控权模式、取消语义。
-- [API 稳定性](../api-stability.md)——`AsyncP4RuntimeClient` 在 1.x 自 1.7.0 起为稳定等级。
+- [API 稳定性](../api-stability.md)介绍了 `AsyncP4RuntimeClient` 自 1.7.0 起适用的兼容规则。

@@ -4,15 +4,15 @@ description: p4net 公开接口的稳定性等级、弃用规则和各包分类�
 
 # API 稳定性
 
-稳定 API 在 p4net 1.x 内保持兼容。下表按各包的 `__all__` 导出项分类。类的等级也适用于文档公开的构造参数、方法和属性，单独列出等级的成员除外。顶层的 `p4net.Network` 与 `p4net.network.Network` 是同一个类。
+稳定 API 在 P4Net 的同一主版本内保持兼容。下表按各包的 `__all__` 导出项分类。类的等级也适用于文档公开的构造参数、方法和属性，单独列出等级的成员除外。顶层的 `p4net.Network` 与 `p4net.network.Network` 是同一个类。
 
 ## 稳定性等级
 
 | 等级 | 兼容规则 |
 | --- | --- |
-| 稳定（Stable） | 名称、签名和文档规定的行为在 1.x 内保持兼容。不兼容变更需经过弃用周期，并在新的主版本中发布。 |
+| 稳定（Stable） | 名称、签名和文档规定的行为在 2.x 内保持兼容。不兼容变更需经过弃用周期，并在新的主版本中发布。 |
 | 暂定（Provisional） | 经过弃用周期后，可以在次版本中进行不兼容变更。 |
-| 实验性（Experimental） | 接口可能不经预告调整，1.x 内也适用。 |
+| 实验性（Experimental） | 接口可能不经预告调整。 |
 | 内部（Internal） | 不提供公开兼容承诺，包括私有成员和未由包导出的实现细节。 |
 
 修复与文档不符的行为，以及新增带默认值的关键字参数等兼容性扩展，不需要弃用周期。
@@ -23,13 +23,21 @@ description: p4net 公开接口的稳定性等级、弃用规则和各包分类�
 
 例如，1.2 中弃用的接口在 1.3 中仍可使用。暂定 API 最早可在 1.4 中移除或进行不兼容变更。稳定 API 也要完成这个周期，但只能在下一个主版本中移除或进行不兼容变更。实验性 API 不要求经过这一周期。
 
-## 2.0 开发版的交换机启动与寄存器访问 { #register-migration }
+## 从 1.x 迁移到 2.0 { #register-migration }
 
-2.0 移除以下 Thrift 配置参数，不经过两个次版本的弃用警告期。已发布的 1.x 接口保持不变。
+P4Net 2.0 移除了 Thrift 配置参数，并将下列部分参数改为只能通过关键字传入。这些变更不经过两个次版本的弃用警告期。1.x 接口保持不变。
+
+### 交换机启动与拓扑快照
+
+实验只使用 P4Runtime 时，可选用禁用 Thrift 的 BMv2。需要使用 `simple_switch_CLI` 时，请保留启用 Thrift 的构建。
 
 调用 `Topology.add_switch()`、`P4Switch` 或 `BMv2Switch` 时删除 `thrift_port`。直接构造 `P4Switch` 时，`cpu_port`、`log_level` 和 `pcap_enabled` 改用关键字传入。`Topology.from_dict()` 忽略旧快照中的 `thrift_port`，`to_dict()` 不再导出它。仍可用 `grpc_port` 指定 P4Runtime 端口。
 
 手动检查交换机时，可使用 [`s1 cli`](cli.md#switch-cli) 或读取 `net.switch("s1").bmv2.thrift_port`。该只读属性返回当前 CLI 端口，不可用时返回 `None`。重启后端口可能变化。
+
+`Network` 分配 CLI 端口时会避开所有计划使用的 gRPC 端口。如果直接启动多台 `BMv2Switch`，请在启动第一台之前将所有 gRPC 端口放入集合 `ports`，每次调用 `start(reserved_ports=ports)` 时传入同一个集合。启用 Thrift 时，每次调用都会将分配到的 CLI 端口加入集合。
+
+### P4Runtime 客户端与寄存器
 
 自行构造 `P4RuntimeClient` 或 `AsyncP4RuntimeClient` 时，删除 `thrift_address` 参数。异步客户端现在只接受关键字形式的 `election_id`。如果之前按位置传入 Thrift 地址和选举 ID，请删除地址，改用 `election_id=(high, low)` 指定选举 ID。如何选择主控见[异步示例](async-client.md#async-registers)。
 

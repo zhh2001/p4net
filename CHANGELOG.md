@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-20
+
+### Changed
+
+- Both P4Runtime clients now read and write `bit<W>` registers over gRPC using `RegisterEntry`. Register access requires [BMv2 1.15.9](https://github.com/p4lang/behavioral-model/releases/tag/1.15.9) or later with [PI 0.1.7](https://github.com/p4lang/PI/releases/tag/v0.1.7) or later. There is no Thrift fallback.
+- `read_register()` and `write_register()` keep their signatures and return types. A backup controller can read registers. Writes require primary status and raise `NotPrimaryError` on a backup. A pipeline change waits for the client's active register operations.
+- Switch startup now checks ownership of the gRPC listener only. P4Net supports BMv2 builds with or without Thrift.
+
+### Added
+
+- On Thrift-enabled builds, `switches` shows each switch's dynamically allocated CLI port. Run `s1 cli` to open the optional `simple_switch_CLI` for `s1`. The read-only `net.switch("s1").bmv2.thrift_port` property returns the current port or `None` when unavailable.
+- When launching multiple switches directly, pass a shared set of gRPC ports to `BMv2Switch.start(reserved_ports=ports)`. The switch adds its chosen CLI port to the set. `Network` handles this automatically.
+
+### Breaking changes
+
+- Remove `thrift_address` from `P4RuntimeClient` and `AsyncP4RuntimeClient`. Pass `election_id` by keyword to the async client.
+- Remove `thrift_port` from `Topology.add_switch()`, `P4Switch` and `BMv2Switch`. Pass `cpu_port`, `log_level` and `pcap_enabled` by keyword when constructing `P4Switch`. Topology imports ignore the legacy field and exports omit it.
+- These changes take effect without the usual deprecation period. See the [migration guide](https://zhh2001.github.io/p4net/api-stability/#register-migration) for upgrade steps.
+
 ## [1.13.1] - 2026-12-13
 
 ### Changed

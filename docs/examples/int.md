@@ -39,7 +39,7 @@ The listener prints one line per frame.
 [switch=1 ts=2754336us egress=2 queue=0 next_proto=0x0800] 10.0.0.1 -> 10.0.0.2
 ```
 
-The listener exits after three frames. In the 2.0 development checkout, you can verify the switch ID with [`s1 cli`](../cli.md#switch-cli) if BMv2 has Thrift enabled and `simple_switch_CLI` is installed.
+The listener exits after three frames. In P4Net 2.0, you can verify the switch ID with [`s1 cli`](../cli.md#switch-cli) if BMv2 has Thrift enabled and `simple_switch_CLI` is installed.
 
 ```text
 p4net> s1 cli
