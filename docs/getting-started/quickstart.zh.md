@@ -4,7 +4,7 @@ description: 创建一台交换机和两台主机，用端口互换 P4 程序验
 
 # 快速上手
 
-本例创建两台 Linux 主机和一台 BMv2 交换机，最终用 `pingall` 验证双向连通。先[通过 pipx 安装 CLI](installation.md#install-cli)，并确认 `sudo p4net --help` 可以运行。
+本例创建两台 Linux 主机和一台 BMv2 交换机，最后用 `pingall` 验证双向连通。先按[安装指南](installation.md)配置工具链和 CLI。
 
 ```text
 h1 (10.0.0.1/24) ---- 1 [ s1 ] 2 ---- h2 (10.0.0.2/24)
@@ -100,11 +100,13 @@ V1Switch(MyParser(), MyVerifyChecksum(), MyIngress(), MyEgress(),
 
 ## 启动网络
 
-在两个文件所在的目录执行：
+如果通过 pipx 全局安装了 CLI，在两个文件所在的目录运行以下命令。
 
 ```bash
 sudo p4net quickstart.py
 ```
+
+如果使用[项目虚拟环境](installation.md#project-environments)，请保持环境激活，改用 `sudo "$(command -v p4net)" quickstart.py`。
 
 CLI 读取模块级的 `topology` 变量，编译 P4 程序、创建主机命名空间和链路、启动 BMv2，并通过 P4Runtime 下发流水线。完成后显示 `p4net>` 提示符。
 

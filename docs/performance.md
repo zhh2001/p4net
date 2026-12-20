@@ -4,11 +4,11 @@ description: Reproduce topology startup, shutdown, idle CPU and memory measureme
 
 # Performance baseline
 
-The benchmark measures topology startup and shutdown times, along with idle CPU and memory use. It uses `ping` to check connectivity before sampling. The results below are from P4Net 1.7.0. [Run the benchmark locally](#run-locally) to measure your checkout.
+The benchmark measures topology startup and shutdown times, along with idle CPU and memory use. It uses `ping` to check connectivity before sampling. The results below are from P4Net 2.0.0. [Run the benchmark locally](#run-locally) to measure your checkout.
 
 ## Methodology
 
-[`tools/benchmark.py`](https://github.com/zhh2001/p4net/blob/main/tools/benchmark.py) builds 1, 2, 4 and 8 switches, each connected to two hosts. The switch/host groups are independent: increasing the switch count increases the number of processes and namespaces, not the number of forwarding hops. Each switch runs the bundled `examples/quick_start/quick_start.p4` port-swap pipeline. BMv2 uses its default `info` log level, with packet capture disabled and no link impairments.
+[`tools/benchmark.py`](https://github.com/zhh2001/p4net/blob/v2.0.0/tools/benchmark.py) builds 1, 2, 4 and 8 switches, each connected to two hosts. The switch/host groups are independent: increasing the switch count increases the number of processes and namespaces, not the number of forwarding hops. Each switch runs the bundled `examples/quick_start/quick_start.p4` port-swap pipeline. BMv2 uses its default `info` log level, with packet capture disabled and no link impairments.
 
 Each topology size runs five trials in each of two compiler-cache states:
 
@@ -67,17 +67,17 @@ The report records the interpreter filename. P4 source paths are relative to the
 
 WSL2 results describe that WSL2 setup. Use measurements from the intended host when estimating another machine's startup time or memory needs.
 
-The baseline below was collected on 2026-10-23 from runtime checkout [`b2ebbc9`](https://github.com/zhh2001/p4net/commit/b2ebbc964041b30b66b8d089e2d157faea9f1595) (package version `1.7.0`).
+This run used the P4Net 2.0.0 wheel from PyPI and the benchmark and P4 program from release commit [`cb53fca`](https://github.com/zhh2001/p4net/commit/cb53fca33b415026d8412c515c9d8b8ca7c0de09).
 
 | Item | Recorded value |
 | --- | --- |
-| Collection window | 2026-10-23 01:48–01:54, UTC+08:00 |
+| Collection window | 2026-12-20 19:48–19:54, UTC+08:00 |
 | CPU | Intel Core i5-13500H, 16 logical CPUs available to the process |
 | Memory | 7.75 GiB visible to WSL2 |
 | System | Ubuntu 24.04.5 LTS, Linux 6.6.87.2-microsoft-standard-WSL2 |
 | Python | 3.12.3 |
-| Native tools | p4c 1.2.5.10 (`8b6de3c57`, Release), BMv2 `1.15.0-2bdd0b7b` |
-| Libraries | grpcio 1.84.0, pyroute2 0.9.6, protobuf 7.36.2, p4runtime 1.6.0 |
+| Native tools | p4c 1.2.5.10 (`8b6de3c57`, Release), BMv2 `1.15.9` (Thrift enabled), PI 0.1.7 |
+| Libraries | grpcio 1.86.1, pyroute2 0.9.8, protobuf 7.37.1, p4runtime 1.6.0 |
 
 ## Results
 
@@ -85,30 +85,30 @@ The baseline below was collected on 2026-10-23 from runtime checkout [`b2ebbc9`]
 
 `summary.md` reports the median startup time, shutdown time, idle CPU percentage and mean sampled memory across the five trials for each size/cache combination. Keep the raw samples when publishing the table so variation can be inspected.
 
-The **p4net 1.7.0 historical baseline** below includes all 40 trials and 300 successful directional ping checks. Each trial produced 21 resource snapshots over an actual idle window of 5.001–5.012 seconds and passed its topology cleanup checks.
+All 40 trials completed, all 300 directional ping checks succeeded and every trial passed its cleanup checks. Each trial recorded 21 samples over an idle window of 5.002–5.011 seconds.
 
 | Switches | Hosts | Cache | Trials | Start (s) | Stop (s) | Idle CPU (%) | PSS (MiB) | RSS sum (MiB) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2 | empty | 5 | 0.475 | 0.206 | 0.4 | 82.4 | 97.4 |
-| 1 | 2 | warm | 5 | 0.264 | 0.200 | 0.4 | 82.4 | 97.4 |
-| 2 | 4 | empty | 5 | 0.735 | 0.429 | 1.0 | 96.0 | 138.1 |
-| 2 | 4 | warm | 5 | 0.530 | 0.411 | 1.0 | 95.9 | 138.1 |
-| 4 | 8 | empty | 5 | 1.250 | 0.896 | 1.8 | 121.9 | 219.6 |
-| 4 | 8 | warm | 5 | 1.011 | 0.856 | 1.6 | 121.8 | 219.5 |
-| 8 | 16 | empty | 5 | 2.278 | 1.714 | 2.8 | 173.0 | 382.5 |
-| 8 | 16 | warm | 5 | 2.079 | 1.658 | 2.6 | 173.0 | 382.5 |
+| 1 | 2 | empty | 5 | 0.577 | 0.213 | 0.6 | 75.0 | 90.0 |
+| 1 | 2 | warm | 5 | 0.342 | 0.205 | 0.4 | 75.0 | 90.0 |
+| 2 | 4 | empty | 5 | 0.953 | 0.384 | 0.8 | 87.9 | 122.7 |
+| 2 | 4 | warm | 5 | 0.729 | 0.392 | 0.8 | 87.9 | 122.9 |
+| 4 | 8 | empty | 5 | 1.631 | 0.782 | 1.2 | 113.1 | 188.1 |
+| 4 | 8 | warm | 5 | 1.445 | 0.785 | 1.6 | 113.1 | 188.2 |
+| 8 | 16 | empty | 5 | 3.103 | 1.574 | 2.6 | 163.2 | 319.1 |
+| 8 | 16 | warm | 5 | 2.870 | 1.548 | 2.2 | 163.2 | 319.4 |
 
-Values are medians across five trials. Memory columns use each trial's mean sampled usage. CPU uses 100% per logical CPU; on this system, one CPU tick over the five-second window corresponds to about 0.2 percentage points.
+Each cell shows the median across five trials. Memory figures use the mean sample value from each trial. One logical CPU counts as 100%. On this host a 10 ms CPU tick contributes about 0.2 percentage points over five seconds.
 
-Startup times for the one-switch empty-cache group ranged from 0.449 to 0.795 s. The eight-switch warm-cache group ranged from 2.004 to 2.142 s, with shutdowns from 1.588 to 1.833 s.
+Startup ranged from 0.548–0.597 seconds for one switch with an empty cache. With eight switches and a warm cache, startup took 2.745–2.954 seconds and shutdown took 1.522–1.702 seconds.
 
-The archive contains all trials, environment metadata with portable paths, lifecycle ranges, logs, the exact script and P4 source, and a SHA-256 manifest. [Download the baseline archive](assets/benchmarks/2026-10-23-b2ebbc9-py312.zip).
+[Download the 2.0.0 baseline](assets/benchmarks/2026-12-20-cb53fca-py312.zip) for the raw samples, environment, logs, script, P4 program and SHA-256 manifest. The [previous dataset](assets/benchmarks/2026-10-23-b2ebbc9-py312.zip) remains available at its original address.
 
 ## Observations
 
-In this run, warm-cache median startup times were 0.20–0.24 s lower than their empty-cache counterparts. The eight-switch warm-cache topology started in 2.079 s and stopped in 1.658 s, with 173.0 MiB of mean sampled PSS and 2.6% idle CPU usage at the median. These figures provide a reference for this host and workload; larger topologies require their own measurements.
+With a warm cache, median startup took 0.19–0.24 seconds less than with an empty cache at the same size. At eight switches and sixteen hosts, warm-cache median startup was 2.870 seconds and shutdown was 1.548 seconds. Median idle PSS was 163.2 MiB, and median CPU use was 2.2% of one logical CPU.
 
-BMv2 shutdown currently waits up to five seconds after `SIGTERM`, then uses `SIGKILL` if needed. This is a timeout, not an expected shutdown duration.
+When stopping BMv2, P4Net waits up to five seconds after `SIGTERM` before sending `SIGKILL`.
 
 ## Caveats
 

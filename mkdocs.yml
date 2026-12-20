@@ -18,6 +18,7 @@ nav:
   - Getting Started:
     - Installation: getting-started/installation.md
     - Quick Start: getting-started/quickstart.md
+    - Upgrade to 2.0: migration.md
   - Concepts:
     - Architecture: architecture.md
   - Guides:
@@ -115,6 +116,7 @@ plugins:
             Getting Started: 入门
             Installation: 安装
             Quick Start: 快速上手
+            Upgrade to 2.0: 升级到 2.0
             Concepts: 概念
             Architecture: 架构
             Guides: 指南
@@ -131,7 +133,7 @@ plugins:
             Glossary: 术语表
             Examples: 示例
             Overview: 概览
-            Quick Start (port swap): 快速上手（端口翻转）
+            Quick Start (port swap): 快速上手（端口互换）
             L3 forwarding: L3 转发
             CPU punt: CPU 上送
             Dual stack: 双栈

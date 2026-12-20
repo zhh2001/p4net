@@ -4,7 +4,7 @@ description: API reference for p4net.control — P4Runtime gRPC client, P4Info i
 
 # `p4net.control`
 
-This reference covers P4Net 2.0. See the [register migration guide](../api-stability.md#register-migration) for changes to both client constructors and the [toolchain requirements](../getting-started/installation.md#register-access) for each version.
+Both clients use P4Runtime for register access. Check the [toolchain requirements](../getting-started/installation.md#register-access), then try the [sync](../examples/int.md#register-check) or [async](../async-client.md#async-registers) example.
 
 ::: p4net.control
     options:

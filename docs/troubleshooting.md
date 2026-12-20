@@ -49,7 +49,7 @@ A failed `sysctl` write is reported as `NamespaceError`. Read the key and comman
 sudo sh -c 'command -v p4c simple_switch_grpc ip tc ping sysctl'
 ```
 
-Install missing tools using [Installation](getting-started/installation.md#required-external-tools). If `simple_switch_CLI` is missing, check the requirements for [manual inspection in 2.0](cli.md#switch-cli) or [register access in 1.x](getting-started/installation.md#register-access).
+Use [Installation](getting-started/installation.md#required-external-tools) to add missing tools. You need `simple_switch_CLI` for manual inspection with [`s1 cli`](cli.md#switch-cli). P4Runtime register access works without it.
 
 For tools installed in a custom directory, include that directory in the `PATH` for this invocation. Replace `/opt/p4-tools/bin` with the directory containing your tools.
 
@@ -58,9 +58,11 @@ sudo env "PATH=/opt/p4-tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/b
   p4net topology.py
 ```
 
+<a id="register-errors"></a>
+
 ## Register access fails in P4Net 2.0
 
-If the constructor rejects `thrift_address`, remove that argument from either client. For `AsyncP4RuntimeClient`, pass an explicit election ID by keyword. See the [migration guide](api-stability.md#register-migration).
+If an existing script fails with an unexpected argument when constructing a switch or client, check the [argument changes](migration.md#arguments).
 
 If `read_register()` or `write_register()` reports `UNIMPLEMENTED`, check the versions of both BMv2 and the PI library used by `simple_switch_grpc`. Follow the [register installation instructions](getting-started/installation.md#register-access). Upgrading the Python package alone leaves the switch's P4Runtime server unchanged.
 
@@ -80,7 +82,7 @@ sudo ss -ltnp 'sport = :50051'
 
 Compare the listener PID with the switch PID from `switches`. BMv2 can stay alive after a gRPC bind failure. Check the log for `Address already in use`. Stop the experiment holding the port or set a different `grpc_port` in `add_switch()`. `Topology.validate()` rejects duplicate gRPC ports before creating runtime resources.
 
-On 1.x, check the Thrift port too. It defaults to 9090 for the first switch. For 2.0, remove `thrift_port` from switch constructors and [check the runtime port](cli.md#switch-cli) if you need the official CLI. A dash in `switches` means no listener was detected. Check `simple_switch_grpc --help` for `--thrift-port`. If absent, use a Thrift-enabled BMv2 build for manual inspection.
+If the switch starts but `s1 cli` fails, check `thrift_port` in `switches`. If it shows `-`, look for `--thrift-port` in `simple_switch_grpc --help`. If the option is missing, use a Thrift-enabled build for the [official CLI](cli.md#switch-cli).
 
 For a switch that takes longer to start, the lower-level `BMv2Switch` interface accepts `startup_timeout` or `wait_until_ready(timeout=...)`. `Network` uses the default 10-second wait.
 

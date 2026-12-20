@@ -4,7 +4,7 @@ description: 异步 P4Runtime 客户端的连接、主控权、表项操作、�
 
 # 异步客户端
 
-`AsyncP4RuntimeClient` 使用 `grpc.aio`，适合并发配置多台交换机，或在事件循环中接收 PacketIn。它与同步客户端 `P4RuntimeClient` 使用相同的表项编码和异常体系，但调用方式、部分方法和返回值不同。该接口自 1.7.0 起属于[稳定 API](api-stability.md#p4netcontrol)。
+`AsyncP4RuntimeClient` 是基于 `grpc.aio` 的[稳定 API](api-stability.md#p4netcontrol)，适合并发配置多台交换机，或在事件循环中接收 PacketIn。它与同步客户端 `P4RuntimeClient` 使用相同的表项编码和异常体系，部分方法的调用方式和返回值有所不同。
 
 ## 完整示例
 
@@ -112,7 +112,7 @@ StreamChannel 结束或报错后，客户端会清除连接和主控状态并关
 
 ## 寄存器访问 { #async-registers }
 
-同步和异步客户端都通过 P4Runtime `RegisterEntry` 访问寄存器。从 1.x 升级时，请核对 [BMv2 和 PI 版本](getting-started/installation.md#register-access)及[构造参数的变化](api-stability.md#register-migration)。
+两个客户端都通过 P4Runtime `RegisterEntry` 读写寄存器。运行示例前请核对 [BMv2 和 PI 版本](getting-started/installation.md#register-access)。异步调用需要 `await`，参数和返回值与[同步示例](examples/int.md#register-check)相同。
 
 在上面的完整示例中，将交换机的 `p4_src` 改为 `Path("examples/int/int.p4")`。[INT 流水线](examples/int.md)用单个寄存器单元保存交换机 ID。在 `async with client:` 代码块内、写入表项之前加入以下代码。
 

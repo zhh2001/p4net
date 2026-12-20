@@ -6,18 +6,18 @@ description: P4Net 是一个轻量级 Python 框架，用于在 Linux 上运行 
 
 P4Net 是一个轻量级 Python 框架，用于在 Linux 上搭建、运行和测试 P4 网络，适合可编程数据面研究、控制器原型开发和 P4 教学。
 
-P4Net 用 Linux 网络命名空间隔离实验主机，通过 `veth` 接口对将主机连到 BMv2 交换机，直接在 Linux 上运行，无需 Docker。P4 编译、交换机启动和 P4Runtime 控制如何配合，见[架构](architecture.md)。
+每台实验主机运行在独立的 Linux 网络命名空间中，通过虚拟以太网接口对（`veth`）连接 BMv2 交换机。实验无需 Docker。P4 编译、交换机启动和 P4Runtime 控制如何配合，见[架构](architecture.md)。
 
 ## 安装
 
-按[安装指南](getting-started/installation.md)配置 p4c、BMv2 和 `p4net` 命令行。
+本指南和示例适用于 **P4Net 2.0.0**。首次使用时，按[安装指南](getting-started/installation.md)配置 p4c、BMv2 和 P4Net。已有安装请参阅[升级指南](migration.md)。
 
 ## 试跑 L3 转发
 
-安装 CLI 后，克隆仓库并启动示例。
+通过 pipx 全局安装 CLI 后，下载与 2.0.0 配套的示例并启动拓扑。
 
 ```sh
-git clone https://github.com/zhh2001/p4net.git
+git clone --branch v2.0.0 --depth 1 https://github.com/zhh2001/p4net.git
 cd p4net
 sudo p4net examples/l3_forwarding/topology.py
 ```
@@ -33,7 +33,7 @@ pingall
 
 ## P4Net 的优势
 
-- **一条命令接通 BMv2 和 P4Runtime。** P4Net 用 `p4c` 编译 P4 程序，启动 BMv2 并等待交换机就绪，再由内置的 P4Runtime 客户端连接交换机并下发流水线。也可以接入[自己的 P4Runtime 控制器](cli.md#使用外部控制器)，由它下发流水线并管理交换机。
+- **用一条命令启动实验。** P4Net 用 `p4c` 编译 P4 程序，启动 BMv2 并等待交换机就绪，再由内置的 P4Runtime 客户端连接交换机并下发流水线。也可以接入[自己的 P4Runtime 控制器](cli.md#使用外部控制器)，由它下发流水线并管理交换机。
 - **调试和测试共用一份拓扑。** CLI 在进入交互模式前调用可选的 `setup(net)` 函数。Python 测试可以复用同一份拓扑和初始化函数，用 `Network` 上下文管理器负责启停和清理。
 - **在一个命令行里调试主机和交换机。** 执行主机命令、检查连通性后，可以直接通过 P4Runtime 下发表项、读计数器、接收 PacketIn 或发送 PacketOut。详见 [CLI 参考](cli.md)。
 - **并发配置多台交换机。** 异步 P4Runtime 示例用一个 Python 事件循环向三台 BMv2 交换机下发九条转发表项。详见[异步并发示例](examples/async-concurrent.md)。
@@ -61,7 +61,7 @@ with Network(topo) as net:
     print(net.ping("h1", "h2"))
 ```
 
-在项目目录下，用虚拟环境中的 Python 运行脚本。
+用刚才安装 P4Net 的虚拟环境运行脚本。
 
 ```sh
 sudo .venv/bin/python demo.py
@@ -79,4 +79,4 @@ sudo .venv/bin/python demo.py
 
 ## 项目状态
 
-本文档适用于 P4Net **v2.0.0**。从 1.x 升级时，请先阅读 [2.0 迁移指南](api-stability.md#register-migration)。另见[变更日志](changelog.md)、[API 稳定性约定](api-stability.md)和[路线图](roadmap.md)。
+查看[变更日志](changelog.md)、[API 稳定性约定](api-stability.md)和[路线图](roadmap.md)。

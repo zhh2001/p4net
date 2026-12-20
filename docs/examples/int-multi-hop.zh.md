@@ -8,7 +8,7 @@ description: 读取两台交换机插入的 INT 遥测头，估算报文到达�
 
 ## 跑起来
 
-本示例通过同步客户端设置交换机 ID。启动前请核对所用 P4Net 版本的[寄存器访问要求](../getting-started/installation.md#register-access)。
+示例通过 P4Runtime 将交换机 ID 写入寄存器。启动前请核对 [BMv2 和 PI 版本](../getting-started/installation.md#register-access)。运行实验无需 Thrift。
 
 在第一个终端中，从仓库根目录启动拓扑。
 
@@ -83,7 +83,7 @@ packet (2 hop(s), final proto 0x0800): 10.0.0.1 -> 10.0.0.2
 
 ## 跨交换机时间戳对齐
 
-每个 BMv2 进程在初始化时启动自己的微秒计数器。p4net 在启动进程前记录 `RunningSwitch.boot_timestamp_us`，单位为 Unix 微秒。监听器用这个值估算计数器的起点。参见 [BMv2 时间戳实现说明](https://github.com/p4lang/behavioral-model/blob/2bdd0b7b/docs/simple_switch.md#bmv2-timestamp-implementation-notes)。
+每个 BMv2 进程在初始化时启动自己的微秒计数器。p4net 在启动进程前记录 `RunningSwitch.boot_timestamp_us`，单位为 Unix 微秒。监听器用这个值估算计数器的起点。参见 [BMv2 时间戳实现说明](https://github.com/p4lang/behavioral-model/blob/1.15.9/docs/simple_switch.md#bmv2-timestamp-implementation-notes)。
 
 ```
 aligned = boot_timestamp_us + ts

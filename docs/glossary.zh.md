@@ -25,7 +25,7 @@ description: p4net 文档中使用到的 P4、SDN、Linux 网络与工具相关�
 :   Behavioral Model 第 2 版，P4 的参考软件交换机。`simple_switch_grpc` 可运行 v1model 程序并提供 P4Runtime 服务。
 
 `simple_switch_grpc`
-:   P4Net 启动的 BMv2 可执行程序。默认 gRPC 端口从 50051 开始分配。若 BMv2 启用了 Thrift，P4Net 2.0 的 `switches` 命令还会显示内核分配的 CLI 端口。
+:   P4Net 启动的 BMv2 可执行程序。默认 gRPC 端口从 50051 开始分配。若 BMv2 启用了 Thrift，[`switches`](cli.md#switches) 还会显示动态分配的 CLI 端口。
 
 `P4Runtime`
 :   通过 gRPC 控制 P4 设备的协议，支持配置流水线、表项、计数器、寄存器和组播组，也可通过 StreamChannel 收发报文。

@@ -8,7 +8,7 @@ description: 在一台交换机转发的 IPv4 报文中插入并读取 14 字节
 
 ## 跑起来
 
-本示例通过同步客户端设置交换机 ID。启动前请核对所用 P4Net 版本的[寄存器访问要求](../getting-started/installation.md#register-access)。
+示例通过 P4Runtime 将交换机 ID 写入寄存器。启动前请核对 [BMv2 和 PI 版本](../getting-started/installation.md#register-access)。运行实验无需 Thrift。
 
 在第一个终端中，从仓库根目录启动拓扑。
 
@@ -39,7 +39,13 @@ sudo ip netns exec h1 ping -c 3 -W 1 10.0.0.2
 [switch=1 ts=2754336us egress=2 queue=0 next_proto=0x0800] 10.0.0.1 -> 10.0.0.2
 ```
 
-监听器显示三个帧后自动退出。在 P4Net 2.0 中，如果 BMv2 已启用 Thrift，且已安装 `simple_switch_CLI`，可以用 [`s1 cli`](../cli.md#switch-cli) 核对交换机 ID。
+监听器收到三个帧后退出。输出中的 `switch=1` 来自 `MyIngress.switch_id` 寄存器。
+
+如果不需要手动读回寄存器，可以在 `p4net>` 提示符下输入 `exit` 停止拓扑。
+
+### 可选：用 BMv2 CLI 核对交换机 ID
+
+如果 BMv2 已启用 Thrift 并且已安装 `simple_switch_CLI`，可以回到第一个终端，输入 [`s1 cli`](../cli.md#switch-cli) 读取寄存器。
 
 ```text
 p4net> s1 cli
@@ -47,7 +53,7 @@ RuntimeCmd: register_read MyIngress.switch_id 0
 MyIngress.switch_id[0]= 1
 ```
 
-按 `Ctrl-D` 返回 P4Net。使用 1.x 运行本示例时，在同一网络命名空间的另一个终端执行 `simple_switch_CLI --thrift-port 9090`，再输入相同的 `register_read` 命令。最后在 `p4net>` 提示符下输入 `exit` 停止拓扑。
+按 `Ctrl-D` 返回 P4Net，再输入 `exit` 停止拓扑。
 
 ## 拓扑
 
@@ -58,6 +64,19 @@ MyIngress.switch_id[0]= 1
 ```
 
 `setup(net)` 通过 P4Runtime 下发 IPv4 转发表项，并为两台主机配置静态 ARP。
+
+## 用 Python 读写寄存器 { #register-check }
+
+在 `setup(net)` 中设置交换机 ID 时，可以同时读回结果。下面的代码使用同步客户端。指定索引时，`read_register()` 返回一个整数。省略索引时，它按索引顺序返回整个数组。
+
+```python
+client = net.switch("s1").client
+client.write_register("MyIngress.switch_id", index=0, value=1)
+assert client.read_register("MyIngress.switch_id", index=0) == 1
+assert client.read_register("MyIngress.switch_id") == [1]
+```
+
+两个客户端都支持 `bit<W>` 寄存器。备用控制器可以读取，只有主控制器可以写入。异步调用见[异步客户端指南](../async-client.md#async-registers)。
 
 ## P4 程序
 

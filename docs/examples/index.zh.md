@@ -6,10 +6,10 @@ description: p4net 仓库中的九个可运行拓扑，涵盖转发、非对称�
 
 仓库的 `examples/` 目录收录了九个可运行的拓扑。先[安装 P4 编译器、BMv2 等外部工具](../getting-started/installation.md#required-external-tools)，再[通过 pipx 安装 CLI](../getting-started/installation.md#install-cli)。
 
-用下面的命令克隆仓库并启动快速上手示例。已有仓库副本时，在仓库根目录执行最后一条命令。
+下载与 P4Net 2.0.0 配套的示例，启动端口互换拓扑。如果已按首页说明下载，在仓库根目录执行最后一条命令即可。
 
 ```sh
-git clone https://github.com/zhh2001/p4net.git
+git clone --branch v2.0.0 --depth 1 https://github.com/zhh2001/p4net.git
 cd p4net
 sudo p4net examples/quick_start/quick_start.py
 ```
@@ -18,7 +18,7 @@ sudo p4net examples/quick_start/quick_start.py
 
 ## 示例目录
 
-- **[快速上手（端口翻转）](quick-start.md)** 在交换机的端口 1 和端口 2 之间转发报文。
+- **[快速上手（端口互换）](quick-start.md)** 在交换机的端口 1 和端口 2 之间转发报文。
 - **[L3 转发](l3-forwarding.md)** 用 Python 下发 IPv4 路由，并验证最长前缀匹配。
 - **[CPU 上送](cpu-punt.md)** 演示通过 CPU 端口接收 PacketIn 和发送 PacketOut。
 - **[双栈](dual-stack.md)** 为两台主机配置 IPv4 和 IPv6 地址，并验证两种协议的连通性。

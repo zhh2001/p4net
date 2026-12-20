@@ -56,5 +56,5 @@ h3     1    1    -
 
 ## 相关阅读
 
-- [异步客户端](../async-client.md)——总览、主控权模式、取消语义。
-- [API 稳定性](../api-stability.md)介绍了 `AsyncP4RuntimeClient` 自 1.7.0 起适用的兼容规则。
+- [异步客户端](../async-client.md)介绍选举 ID、主控权和连接管理。
+- [API 稳定性](../api-stability.md#p4netcontrol)列出控制面接口的兼容性约定。

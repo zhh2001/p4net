@@ -8,7 +8,7 @@ Two switches in series each insert a 14-byte INT shim header into every forwarde
 
 ## Run it
 
-This example sets the switch ID through the synchronous client. Check the [register requirements](../getting-started/installation.md#register-access) for your P4Net version.
+The example writes switch IDs through P4Runtime. Check the [BMv2 and PI versions](../getting-started/installation.md#register-access) before starting. The experiment runs without Thrift.
 
 From the repository root, start the topology in the first terminal.
 
@@ -83,7 +83,7 @@ The listener checks the outer EtherType and reads one 14-byte header per hop. It
 
 ## How cross-switch timestamp alignment works
 
-Each BMv2 process starts its own microsecond counter during initialization. p4net records `RunningSwitch.boot_timestamp_us` in Unix microseconds just before launching the process. The listener uses that timestamp as an estimate of when the counter started. See the [BMv2 timestamp implementation notes](https://github.com/p4lang/behavioral-model/blob/2bdd0b7b/docs/simple_switch.md#bmv2-timestamp-implementation-notes).
+Each BMv2 process starts its own microsecond counter during initialization. p4net records `RunningSwitch.boot_timestamp_us` in Unix microseconds just before launching the process. The listener uses that timestamp as an estimate of when the counter started. See the [BMv2 timestamp implementation notes](https://github.com/p4lang/behavioral-model/blob/1.15.9/docs/simple_switch.md#bmv2-timestamp-implementation-notes).
 
 ```
 aligned = boot_timestamp_us + ts

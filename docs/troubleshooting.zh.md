@@ -49,7 +49,7 @@ tail -n 80 ./logs/s1.log
 sudo sh -c 'command -v p4c simple_switch_grpc ip tc ping sysctl'
 ```
 
-缺少的工具按[安装指南](getting-started/installation.md#required-external-tools)补齐。如果缺少 `simple_switch_CLI`，请参阅 [2.0 的手动检查说明](cli.md#switch-cli)或 [1.x 的寄存器访问要求](getting-started/installation.md#register-access)。
+缺少工具时，按[安装指南](getting-started/installation.md#required-external-tools)补齐。只有使用 [`s1 cli`](cli.md#switch-cli) 手动检查交换机时才需要 `simple_switch_CLI`。P4Runtime 读写寄存器无需这个命令。
 
 如果工具安装在自定义目录中，可在这次启动时显式加入 `PATH`。将 `/opt/p4-tools/bin` 替换为实际目录。
 
@@ -58,9 +58,11 @@ sudo env "PATH=/opt/p4-tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/b
   p4net topology.py
 ```
 
+<a id="register-errors"></a>
+
 ## P4Net 2.0 的寄存器读写失败
 
-如果创建客户端时报错，提示不接受 `thrift_address`，请删除该参数。自行构造 `AsyncP4RuntimeClient` 时，如需指定选举 ID，请使用关键字参数 `election_id=`。详见[迁移说明](api-stability.md#register-migration)。
+如果旧脚本在创建交换机或客户端时提示参数无效，先按[升级指南](migration.md#arguments)核对调用方式。
 
 如果 `read_register()` 或 `write_register()` 报告 `UNIMPLEMENTED`，请核对 BMv2 和 `simple_switch_grpc` 实际使用的 PI 库版本，按[寄存器安装说明](getting-started/installation.md#register-access)更新工具链。只升级 Python 包不会改变交换机的 P4Runtime 服务。
 
@@ -80,7 +82,7 @@ sudo ss -ltnp 'sport = :50051'
 
 将监听进程的 PID 与 `switches` 中的交换机 PID 对照。gRPC 绑定失败后，BMv2 进程仍可能存活，需检查日志中的 `Address already in use`。关闭占用端口的实验，或在 `add_switch()` 中指定其他 `grpc_port`。`Topology.validate()` 会在创建运行资源前检查 gRPC 端口是否重复。
 
-使用 1.x 时还要检查 Thrift 端口，第一台交换机默认使用 9090。使用 2.0 时，请删除交换机构造参数中的 `thrift_port`。需要使用官方 CLI 时，[查看运行时端口](cli.md#switch-cli)。如果 `switches` 显示 `-`，表示未检测到监听端口。检查 `simple_switch_grpc --help` 中是否有 `--thrift-port`。若缺少该选项，请换用启用 Thrift 的 BMv2 来运行官方 CLI。
+如果交换机已启动，只有 `s1 cli` 无法连接，请在 `switches` 中查看 `thrift_port`。若显示 `-`，请检查 `simple_switch_grpc --help` 是否列出 `--thrift-port`。如果没有该选项，需换用启用 Thrift 的构建才能使用[官方 CLI](cli.md#switch-cli)。
 
 如果交换机确实需要更长的启动时间，直接使用底层 `BMv2Switch` 时可设置 `startup_timeout`，或调用 `wait_until_ready(timeout=...)`。`Network` 使用默认的 10 秒等待时间。
 

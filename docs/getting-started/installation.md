@@ -1,10 +1,15 @@
 ---
-description: Install the Linux tools and the p4net CLI, or set up p4net in a Python project.
+description: Set up the Linux tools and install P4Net for CLI experiments or Python projects.
 ---
 
 # Installation
 
-Install the Linux tools first. For the CLI tutorials, install p4net globally with pipx so that `sudo p4net` works. The Python package does not include the P4 compiler or BMv2.
+Install the Linux networking tools, p4c and BMv2 first. The Python package does not include the compiler or switch. Then choose one installation method.
+
+- **For examples and interactive commands**, [install the CLI globally with pipx](#install-cli) to run `sudo p4net`.
+- **For Python scripts**, [install P4Net in a project virtual environment](#project-environments). It includes its own CLI.
+
+For an existing installation, see [Upgrade to P4Net 2.0](../migration.md).
 
 ## System requirements
 
@@ -14,22 +19,27 @@ Install the Linux tools first. For the CLI tutorials, install p4net globally wit
 
 ## Install the external tools { #required-external-tools }
 
-On Ubuntu, install the Python environment tools and Linux network utilities:
+On Ubuntu, start with these packages.
 
 ```bash
 sudo apt update
-sudo apt install python3-venv python3-pip iproute2 iputils-ping procps
+sudo apt install python3-venv python3-pip iproute2 iputils-ping procps git
 ```
 
-Install the P4 compiler and BMv2 using their upstream instructions. If you run P4Net with an [external controller](../cli.md#using-an-external-controller) and already have the compiled pipeline files, the machine running P4Net can skip installing `p4c`.
+Use Git to download the examples. Install the P4 tools in this order.
 
-- **p4c**: follow the [packaged installation instructions](https://github.com/p4lang/p4c#installing-packaged-versions-of-p4c), or build it from source. The installation must include the BMv2 backend and the `core.p4` and `v1model.p4` headers.
-- Build **BMv2** using the [`simple_switch_grpc` instructions](https://github.com/p4lang/behavioral-model/blob/1.15.9/targets/simple_switch_grpc/README.md#dependencies-and-build-steps). Build PI with Protobuf/gRPC support first. Choose the BMv2 build for your P4Net version.
+1. Follow the [p4c installation instructions](https://github.com/p4lang/p4c#installing-packaged-versions-of-p4c). Include the BMv2 backend and the `core.p4` and `v1model.p4` headers. You can omit p4c on this machine if an [external controller](../cli.md#using-an-external-controller) loads precompiled pipelines.
+2. Install PI with Protobuf and gRPC support. To run all examples, including INT, check the [register requirements](#register-access) before building.
+3. Build `simple_switch_grpc` using the [BMv2 instructions](https://github.com/p4lang/behavioral-model/blob/1.15.9/targets/simple_switch_grpc/README.md#dependencies-and-build-steps). With Autotools, choose one configuration below.
 
-    - **P4Net 2.0** checks only the gRPC listener. Use `./configure --with-pi --without-thrift` for P4Runtime alone. For manual inspection with [`s1 cli`](../cli.md#switch-cli), use `./configure --with-pi --with-thrift` and install `simple_switch_CLI` on the experiment's `PATH`. P4Net automatically detects support from `simple_switch_grpc --help` and requests a dynamic port on Thrift builds.
-    - **P4Net 1.x** requires a Thrift-enabled BMv2 build. With Autotools, use `./configure --with-pi --with-thrift`. The first switch defaults to gRPC port 50051 and Thrift port 9090.
+| What you need | BMv2 configuration |
+| --- | --- |
+| P4Runtime control, including register access | `./configure --with-pi --without-thrift` |
+| P4Runtime plus the official BMv2 CLI via [`s1 cli`](../cli.md#switch-cli) | `./configure --with-pi --with-thrift` |
 
-p4net uses these commands:
+P4Net runs with either build. For the official CLI, also put `simple_switch_CLI` on the experiment's `PATH`.
+
+The examples use the following commands.
 
 | Command | Purpose | Provided by |
 | --- | --- | --- |
@@ -54,10 +64,9 @@ Rendering topology diagrams as SVG, PNG or PDF requires Graphviz (`sudo apt inst
 
 ## Register access { #register-access }
 
-The [single-switch](../examples/int.md) and [multi-hop INT examples](../examples/int-multi-hop.md) set switch IDs with the synchronous client. Check which P4Net version you are running.
+The [single-switch](../examples/int.md) and [multi-hop INT examples](../examples/int-multi-hop.md) write switch IDs to registers. Use [BMv2 1.15.9](https://github.com/p4lang/behavioral-model/releases/tag/1.15.9) or later with [PI 0.1.7](https://github.com/p4lang/PI/releases/tag/v0.1.7) or later. When upgrading PI from source, rebuild `simple_switch_grpc` after installing PI.
 
-- **P4Net 2.0** uses P4Runtime `RegisterEntry` for both synchronous and asynchronous register access. Use [BMv2 1.15.9](https://github.com/p4lang/behavioral-model/releases/tag/1.15.9) or later with [PI 0.1.7](https://github.com/p4lang/PI/releases/tag/v0.1.7) or later. When building from source, install PI first, then rebuild `simple_switch_grpc`. Neither client needs `simple_switch_CLI`. With Thrift enabled, you can also [inspect registers with the BMv2 CLI](../examples/int.md).
-- **P4Net 1.x** introduced register access in 1.2.0. These releases use `simple_switch_CLI` over Thrift. The tool must be on the experiment's `PATH`. When constructing a 1.x client yourself, pass `thrift_address=(host, port)`. The clients provided by `Network` already have this address.
+Both clients read and write registers through P4Runtime `RegisterEntry` without requiring `simple_switch_CLI`.
 
 ## Install the CLI with pipx { #install-cli }
 
@@ -68,14 +77,18 @@ sudo apt install pipx
 sudo pipx --version
 ```
 
-With pipx 1.6.0 or newer, pass `--global` after `install`.
+Choose one set of commands based on the version reported above.
+
+**pipx 1.6.0 or newer**
 
 ```bash
 sudo pipx install --global p4net
 sudo pipx list --global
 ```
 
-With older pipx versions, such as pipx 1.4.3 in Ubuntu 24.04's default repositories, specify the same [global installation directories](https://pipx.pypa.io/stable/how-to/configure-paths.html#install-for-all-users) explicitly.
+**Older pipx versions (including 1.4.3 on Ubuntu 24.04)**
+
+Specify the [global installation directories](https://pipx.pypa.io/stable/how-to/configure-paths.html#install-for-all-users) explicitly.
 
 ```bash
 sudo PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin \
@@ -83,15 +96,15 @@ sudo PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin \
 sudo PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx list
 ```
 
-## Verify the installation
+### Verify the installation
 
-Check the P4Net version shown by `pipx list`. If you have 1.x, review the [2.0 migration guide](../api-stability.md#register-migration) before upgrading. Then check that `sudo` can find and run the CLI.
+Check the P4Net version in the output of `pipx list`. Then check that `sudo` can run the CLI.
 
 ```bash
 sudo p4net --help
 ```
 
-pipx places the command in `/usr/local/bin` by default and keeps p4net and its Python dependencies in an isolated environment under `/opt/pipx`. Once the help appears, continue with [Quick Start](quickstart.md).
+These global installations put the command in `/usr/local/bin` and keep p4net and its Python dependencies in an isolated environment under `/opt/pipx`. Once the help appears, continue with [Quick Start](quickstart.md).
 
 ## Install in a project environment { #project-environments }
 
@@ -104,13 +117,13 @@ python -m pip install p4net
 python -c "import p4net; print(p4net.__version__)"
 ```
 
-With this environment active, use its p4net entry point when following a CLI example.
+Check that the CLI in this environment starts.
 
 ```bash
-sudo "$(command -v p4net)" quickstart.py
+sudo .venv/bin/p4net --help
 ```
 
-`command -v` selects the CLI from the active environment before `sudo` switches users. The same CLI is available through `sudo "$(command -v python)" -m p4net quickstart.py`.
+Follow [Quick Start](quickstart.md) to create `quickstart.py` and `port_swap.p4`. From the directory containing both files, run `sudo "$(command -v p4net)" quickstart.py`. Keep the virtual environment active so that `command -v` selects its CLI before `sudo` switches users.
 
 For development setup, tests and documentation builds, see [Contributing](../dev/contributing.md#development-setup).
 

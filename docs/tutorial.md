@@ -10,27 +10,19 @@ Set up the external tools and the CLI using the [installation guide](getting-sta
 
 ## What we're building
 
-```
-             +----+
-             | h1 | 10.0.0.1/24, fd00::1/64
-             +-+--+
-               | (h1↔s1 link with delay_a_to_b="50ms")
-             +-+--+        +----+
-             | s1 |--------| s2 |
-             +-+--+        +-+--+
-               |             |
-             +-+--+        +-+--+
-    h2/h3 -- |    |        |    | -- h4
-             ...both attach to s1 / s2 respectively...
+```text
+h1 --- 1 +----+             +----+ 1 --- h3
+         | s1 | 3 ------- 3 | s2 |
+h2 --- 2 +----+             +----+ 2 --- h4
 ```
 
-Concretely:
+The numbers are switch ports. Ports 1 and 2 on `s1` connect to `h1` and `h2`. Ports 1 and 2 on `s2` connect to `h3` and `h4`. Port 3 on each switch connects to the other switch.
 
-- `h1` and `h2` attach to `s1`. `h1`'s link has 50 ms delay one-way (h1 → s1).
-- `h3` and `h4` attach to `s2`.
-- `s1` ↔ `s2` is a backbone link with 100 ms delay one-way (s1 → s2).
-- Every host has IPv4 and IPv6 addresses on the same `/24` / `/64`.
-- The pipeline forwards IPv4 through `ipv4_lpm` and IPv6 through `ipv6_lpm`. The setup function installs entries in both tables through P4Runtime.
+- The four hosts use IPv4 addresses `10.0.0.1` through `10.0.0.4` (`/24`) and IPv6 addresses `fd00::1` through `fd00::4` (`/64`).
+- Traffic from `h1` to `s1` incurs 50 ms of extra delay. Traffic from `s1` to `s2` incurs another 100 ms. Neither link adds delay in the reverse direction.
+- Each switch uses `ipv4_lpm` for IPv4 and `ipv6_lpm` for IPv6. At startup, `setup(net)` installs entries in both tables through P4Runtime.
+
+Create `tutorial.py` and `tutorial.p4` in the same directory. Put the Python blocks from steps 1, 2 and 4 in `tutorial.py` in that order. Save the P4 program from step 3 in `tutorial.p4`.
 
 ## Step 1: scaffold the topology
 
@@ -64,6 +56,8 @@ s2 = topology.add_switch("s2", p4_src=P4_SRC, cpu_port=510)
 Both switches load `tutorial.p4` and share the compiled files. This example sets the BMv2 CPU port to 510, matching the `CPU_PORT` constant in the P4 program below.
 
 ## Step 2: links with asymmetric delay
+
+Append this block to `tutorial.py`.
 
 ```python
 # Hosts on s1.
@@ -190,15 +184,15 @@ V1Switch(MyParser(), MyVerifyChecksum(), MyIngress(), MyEgress(),
          MyComputeChecksum(), MyDeparser()) main;
 ```
 
-The interesting bits:
+The packet source determines how the switch forwards it.
 
 - The ingress control looks up IPv4 packets from hosts in `ipv4_lpm` and IPv6 packets in `ipv6_lpm`. When no entry matches, the table's default action `punt()` writes the ingress port into the `packet_in` header and sends the packet to the CPU port. BMv2 delivers it to the controller as a PacketIn.
 - `set_egress_port(port)` is parameterised, so the controller can install routes for any host without a per-host action.
-- A controller-injected packet (parsed via the `packet_out` header) is forwarded to `hdr.packet_out.egress_port` and the controller header is invalidated before deparse so the wire packet looks normal.
+- For a packet from the controller, the switch reads the output port from `hdr.packet_out.egress_port` and removes the controller header before forwarding.
 
 ## Step 4: program tables and seed neighbours
 
-Back in `tutorial.py`:
+Append the following block to `tutorial.py`.
 
 ```python
 def setup(net: Network) -> None:
@@ -357,7 +351,7 @@ MyIngress.ipv6_lpm (4 entries)
   ...
 ```
 
-Note the table dump renders IPv6 LPM matches as `fd00::1/128` — not as raw bytes. That's `P4InfoIndex.decode_match` doing the round-trip through `decode_ipv6`.
+Check the output ports on `s1`. Traffic to `h1` and `h2` should leave on ports 1 and 2 respectively. Traffic to `h3` and `h4` should leave on port 3 toward `s2`. The IPv4 and IPv6 tables use the same ports.
 
 ### Receive a PacketIn
 
@@ -411,7 +405,7 @@ p4net> topology graph /tmp/topo.png
 /tmp/topo.png
 ```
 
-The orchestrator runs `Topology.validate()`, then pipes the DOT source through `dot -Tpng`. Open `/tmp/topo.png` in an image viewer to see the rendered graph.
+P4Net uses Graphviz to save the topology as a PNG. Open `/tmp/topo.png` and compare the host and switch connections with the diagram above.
 
 If `dot` isn't installed, use `format=dot` to emit the source verbatim:
 
@@ -420,8 +414,10 @@ p4net> topology graph /tmp/topo.dot format=dot
 /tmp/topo.dot
 ```
 
+When finished, enter `exit` at the `p4net>` prompt to stop the topology and clean up network resources.
+
 ## Where to go next
 
 - Browse [nine runnable examples](examples/index.md) for their topology files and run commands.
-- The [API reference](api/network.md) documents every class and function used above.
+- See the [topology](api/topo.md), [network](api/network.md) and [control](api/control.md) references for the classes and methods in this example.
 - To program switches concurrently from an event loop, see the [async client guide](async-client.md).

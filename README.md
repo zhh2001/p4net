@@ -39,7 +39,7 @@ See the [architecture documentation](https://zhh2001.github.io/p4net/architectur
 
 P4Net 2.0 runs with or without Thrift. Both clients [access registers over P4Runtime](https://zhh2001.github.io/p4net/getting-started/installation/#register-access), which requires BMv2 1.15.9 or later with PI 0.1.7 or later. On a Thrift-enabled build, [`s1 cli`](https://zhh2001.github.io/p4net/cli/#switch-cli) opens the optional `simple_switch_CLI`.
 
-Upgrading from 1.x? Remove `thrift_address` from client constructors and `thrift_port` from switch definitions. See the [2.0 migration guide](https://zhh2001.github.io/p4net/api-stability/#register-migration) for the keyword-only arguments and topology snapshot changes.
+For an existing installation, see [Upgrade to P4Net 2.0](https://zhh2001.github.io/p4net/migration/).
 
 ## Installation
 
@@ -54,7 +54,7 @@ See [Contributing](https://zhh2001.github.io/p4net/dev/contributing/) to set up 
 After installing the CLI globally with pipx, clone the repository and start the two-host example.
 
 ```sh
-git clone https://github.com/zhh2001/p4net.git
+git clone --branch v2.0.0 --depth 1 https://github.com/zhh2001/p4net.git
 cd p4net
 sudo p4net examples/quick_start/quick_start.py
 ```

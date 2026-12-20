@@ -8,7 +8,7 @@ The switch inserts a 14-byte telemetry header, called a shim, into each forwarde
 
 ## Run it
 
-This example sets the switch ID through the synchronous client. Check the [register requirements](../getting-started/installation.md#register-access) for your P4Net version.
+The example writes switch IDs through P4Runtime. Check the [BMv2 and PI versions](../getting-started/installation.md#register-access) before starting. The experiment runs without Thrift.
 
 From the repository root, start the topology in the first terminal.
 
@@ -39,7 +39,13 @@ The listener prints one line per frame.
 [switch=1 ts=2754336us egress=2 queue=0 next_proto=0x0800] 10.0.0.1 -> 10.0.0.2
 ```
 
-The listener exits after three frames. In P4Net 2.0, you can verify the switch ID with [`s1 cli`](../cli.md#switch-cli) if BMv2 has Thrift enabled and `simple_switch_CLI` is installed.
+The listener exits after three frames. The value `switch=1` comes from the `MyIngress.switch_id` register.
+
+If you are finished, enter `exit` at the `p4net>` prompt to stop the topology.
+
+### Optional check with the BMv2 CLI
+
+If BMv2 has Thrift enabled and `simple_switch_CLI` is installed, return to the first terminal and use [`s1 cli`](../cli.md#switch-cli) to read the register.
 
 ```text
 p4net> s1 cli
@@ -47,7 +53,7 @@ RuntimeCmd: register_read MyIngress.switch_id 0
 MyIngress.switch_id[0]= 1
 ```
 
-Press `Ctrl-D` to return to P4Net. On 1.x, open `simple_switch_CLI --thrift-port 9090` in another terminal in the same network namespace for this example and issue the same `register_read` command. Enter `exit` at the `p4net>` prompt to stop the topology.
+Press `Ctrl-D` to return to P4Net, then enter `exit` to stop the topology.
 
 ## Topology
 
@@ -58,6 +64,19 @@ Press `Ctrl-D` to return to P4Net. On 1.x, open `simple_switch_CLI --thrift-port
 ```
 
 The `setup(net)` hook installs the IPv4 forwarding entries via P4Runtime and configures static ARP on both hosts.
+
+## Read and write registers in Python { #register-check }
+
+When setting the switch ID in `setup(net)`, you can also read back the value. With an index, the synchronous client's `read_register()` returns an integer. Without an index, it returns the whole array in index order.
+
+```python
+client = net.switch("s1").client
+client.write_register("MyIngress.switch_id", index=0, value=1)
+assert client.read_register("MyIngress.switch_id", index=0) == 1
+assert client.read_register("MyIngress.switch_id") == [1]
+```
+
+Both clients support `bit<W>` registers. Backups can read them. Only the primary can write. See the [async client guide](../async-client.md#async-registers) for the async calls.
 
 ## P4 program
 

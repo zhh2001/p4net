@@ -10,27 +10,19 @@ description: 一个四主机两交换机的 p4net 教程，覆盖 IPv4 与 IPv6 
 
 ## 实验拓扑与目标
 
-```
-             +----+
-             | h1 | 10.0.0.1/24, fd00::1/64
-             +-+--+
-               | （h1↔s1 链路上设置 delay_a_to_b="50ms"）
-             +-+--+        +----+
-             | s1 |--------| s2 |
-             +-+--+        +-+--+
-               |             |
-             +-+--+        +-+--+
-    h2/h3 -- |    |        |    | -- h4
-             ...分别接到 s1 / s2...
+```text
+h1 --- 1 +----+             +----+ 1 --- h3
+         | s1 | 3 ------- 3 | s2 |
+h2 --- 2 +----+             +----+ 2 --- h4
 ```
 
-具体来说：
+图中数字是交换机端口号。`s1` 的端口 1、2 分别连接 `h1`、`h2`，`s2` 的端口 1、2 分别连接 `h3`、`h4`。两台交换机通过各自的端口 3 相连。
 
-- `h1` 与 `h2` 接到 `s1`；`h1` 的链路上设置了 50ms 单向延迟（h1 → s1）。
-- `h3` 与 `h4` 接到 `s2`。
-- `s1` ↔ `s2` 是骨干链路，单向延迟 100ms（s1 → s2）。
-- 每台主机都拥有同一个 `/24` 与 `/64` 上的 IPv4 与 IPv6 地址。
-- 流水线用 `ipv4_lpm` 转发 IPv4，用 `ipv6_lpm` 转发 IPv6。初始化函数通过 P4Runtime 向两张表下发表项。
+- 四台主机使用 IPv4 地址 `10.0.0.1`~`10.0.0.4`（`/24`）和 IPv6 地址 `fd00::1`~`fd00::4`（`/64`）。
+- 从 `h1` 到 `s1` 的方向增加 50 ms 时延，从 `s1` 到 `s2` 的方向增加 100 ms 时延。反向不增加时延。
+- 每台交换机都有两张转发表，`ipv4_lpm` 处理 IPv4，`ipv6_lpm` 处理 IPv6。启动时，`setup(net)` 通过 P4Runtime 下发表项。
+
+在同一目录创建 `tutorial.py` 和 `tutorial.p4`。将步骤 1、2、4 的 Python 代码依次写入 `tutorial.py`，将步骤 3 的 P4 程序写入 `tutorial.p4`。
 
 ## 步骤 1：定义拓扑
 
@@ -63,7 +55,9 @@ s2 = topology.add_switch("s2", p4_src=P4_SRC, cpu_port=510)
 
 两台交换机加载同一份 `tutorial.p4`，共用编译产物。本例将 BMv2 的 CPU 端口设为 510，与下方 P4 程序中的 `CPU_PORT` 一致。
 
-## 步骤 2：带非对称延迟的链路
+## 步骤 2：配置单向时延 { #步骤-2带非对称延迟的链路 }
+
+将下面的代码追加到 `tutorial.py`。
 
 ```python
 # 接到 s1 的主机。
@@ -190,15 +184,15 @@ V1Switch(MyParser(), MyVerifyChecksum(), MyIngress(), MyEgress(),
          MyComputeChecksum(), MyDeparser()) main;
 ```
 
-值得注意的几个点：
+这段程序根据报文的来源决定如何转发。
 
 - 对主机发来的报文，入口处理按 IP 版本查表。IPv4 查 `ipv4_lpm`，IPv6 查 `ipv6_lpm`。如果对应的表没有匹配项，就执行默认动作 `punt()`，把入端口写入 `packet_in` 报头，再将报文送往 CPU 端口。BMv2 将该报文作为 PacketIn 交给控制器。
 - `set_egress_port(port)` 带参数，控制器为任意主机安装路由时无需为每台主机定义不同动作。
-- 控制器注入的包（解析时走 `packet_out` 报头分支）会按 `hdr.packet_out.egress_port` 转发，并在 deparse 之前把控制器报头标记无效，从而让线上包看起来正常。
+- 对于控制器发来的报文，交换机从 `hdr.packet_out.egress_port` 读取出端口，转发前移除控制器报头。
 
 ## 步骤 4：下发转发表项并配置静态邻居
 
-回到 `tutorial.py`：
+将下面的代码追加到 `tutorial.py`。
 
 ```python
 def setup(net: Network) -> None:
@@ -356,7 +350,7 @@ MyIngress.ipv6_lpm (4 entries)
   ...
 ```
 
-注意 IPv6 LPM 的 match 渲染为 `fd00::1/128`，而不是裸字节。这是 `P4InfoIndex.decode_match` 通过 `decode_ipv6` 完成的字节-字符串往返。
+核对 `s1` 上的出端口。发往 `h1` 和 `h2` 的报文应分别从端口 1 和 2 发出，发往 `h3` 和 `h4` 的报文都应从端口 3 发往 `s2`。IPv4 和 IPv6 两张表的端口选择相同。
 
 ### 接收 PacketIn
 
@@ -410,7 +404,7 @@ p4net> topology graph /tmp/topo.png
 /tmp/topo.png
 ```
 
-编排器先调用 `Topology.validate()`，然后把 DOT 源码喂给 `dot -Tpng`。在图片查看器中打开 `/tmp/topo.png` 即可看到渲染结果。
+P4Net 调用 Graphviz 将拓扑保存为 PNG 图片。打开 `/tmp/topo.png`，可以对照开头的示意图检查主机和交换机的连接。
 
 如果未安装 `dot`，可以直接输出 DOT 源码：
 
@@ -419,9 +413,11 @@ p4net> topology graph /tmp/topo.dot format=dot
 /tmp/topo.dot
 ```
 
+完成实验后，在 `p4net>` 提示符下输入 `exit`，关闭拓扑并清理网络资源。
+
 ## 延伸阅读
 
 - 九个可运行的拓扑及其启动命令见[示例目录](examples/index.md)。
-- [API 参考](api/network.md)记录了上文用到的每个类与函数。
+- 参阅[拓扑 API](api/topo.md)、[网络 API](api/network.md) 和[控制面 API](api/control.md)，了解本例使用的类和方法。
 - 要在事件循环中并发配置交换机，可参考[异步客户端指南](async-client.md)。
-- 想系统地学 P4 语言本身？可以参考同作者的中文 P4 教程仓库：[p4-language-guide-zh](https://github.com/zhh2001/p4-language-guide-zh)。
+- 系统学习 P4 语言，可参考中文教程 [p4-language-guide-zh](https://github.com/zhh2001/p4-language-guide-zh)。

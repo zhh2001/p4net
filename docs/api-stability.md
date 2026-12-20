@@ -21,40 +21,16 @@ Bug fixes that restore documented behavior and compatible additions, such as key
 
 Deprecated stable and provisional APIs emit `DeprecationWarning` when called. They remain usable in at least two consecutive minor versions: the version that introduces the warning and the next minor version.
 
-For example, an API deprecated in 1.2 remains available in 1.3. A provisional API may change incompatibly or be removed in 1.4 at the earliest. A stable API must also complete this cycle, but may only change incompatibly or be removed in the next major version. Experimental APIs do not require this cycle.
+For example, suppose a warning first appears in 2.2. The API remains usable in 2.3. A provisional API could be removed in 2.4 at the earliest, and a stable API in 3.0.
 
-## Migrating from 1.x to 2.0 { #register-migration }
+<a id="switch-startup-and-topology-snapshots"></a>
+<a id="p4runtime-clients-and-registers"></a>
 
-P4Net 2.0 removes the Thrift configuration arguments and makes the parameters below keyword-only without the usual two-minor-release warning period. The 1.x API stays unchanged.
+## Upgrade to 2.0 { #register-migration }
 
-### Switch startup and topology snapshots
+The [upgrade guide](migration.md) covers switch and client arguments, topology snapshots and the exception to the warning period in this release. For register access, see the [sync](examples/int.md#register-check) and [async](async-client.md#async-registers) examples.
 
-If your experiment uses only P4Runtime, you can use a BMv2 build without Thrift. For `simple_switch_CLI` access, keep a Thrift-enabled build.
-
-Remove `thrift_port` from `Topology.add_switch()`, `P4Switch` and `BMv2Switch`. When creating `P4Switch` directly, pass `cpu_port`, `log_level` and `pcap_enabled` by keyword. `Topology.from_dict()` ignores the old `thrift_port` field and `to_dict()` omits it. Keep `grpc_port` to select the P4Runtime port.
-
-For manual inspection, use [`s1 cli`](cli.md#switch-cli) or read `net.switch("s1").bmv2.thrift_port`. This read-only property returns the current CLI port or `None` when unavailable. The port may change on restart.
-
-`Network` keeps the CLI ports separate from all planned gRPC ports. If you launch multiple `BMv2Switch` instances directly, collect their gRPC ports in a set before starting any switch and pass the same set to each `start(reserved_ports=ports)` call. On a Thrift-enabled build, each call adds the chosen CLI port to the set.
-
-### P4Runtime clients and registers
-
-Remove `thrift_address` when constructing `P4RuntimeClient` or `AsyncP4RuntimeClient`. The async constructor now takes `election_id` by keyword only. If you passed the Thrift address and election ID as positional arguments, drop the address and use `election_id=(high, low)`. The [async example](async-client.md#async-registers) shows how to choose a primary controller.
-
-Both clients use P4Runtime `RegisterEntry` for `bit<W>` cells. Pass integer indices and unsigned integer values. A backup can read registers. A write without primary status raises `NotPrimaryError`. Neither client retries over Thrift. See the [BMv2 and PI requirements](getting-started/installation.md#register-access).
-
-The signatures and return types of `read_register()` and `write_register()` are unchanged. For example, after loading the [INT pipeline](examples/int.md), use the running switch's client in `setup(net)`.
-
-```python
-client = net.switch("s1").client
-client.write_register("MyIngress.switch_id", index=0, value=1)
-assert client.read_register("MyIngress.switch_id", index=0) == 1
-assert client.read_register("MyIngress.switch_id") == [1]
-```
-
-## Provisional tier and async client
-
-`AsyncP4RuntimeClient`, `AsyncOperationCancelledError`, and `RunningSwitch.async_client` were introduced as provisional APIs in 1.6.0 and became stable in 1.7.0. They follow the same compatibility rules as other stable APIs.
+## Async client { #provisional-tier-and-async-client }
 
 The sync and async clients have different call patterns and some different methods and return types. For example, the sync client installs a pipeline with `set_pipeline_config()`, while the async client uses `await push_pipeline()`. See the [async client guide](async-client.md) for the complete comparison and event-loop requirements.
 
@@ -78,7 +54,7 @@ The sync and async clients have different call patterns and some different metho
 | `Network.boot_timestamps` | Stable | Returns a new dictionary mapping switch names to their `boot_timestamp_us` values. Editing the dictionary does not change the network. Raises `NetworkNotRunningError` when the network is not running. |
 | `RunningHost` | Stable | Host descriptor, namespace and interface access, addresses, command execution, and ping. |
 | `RunningSwitch` | Stable | Switch descriptor, BMv2 process, and log path. The default mode also provides `client` and `compile_result`. In external controller mode, these properties raise `NetworkError`. Once shutdown starts closing clients, calling `connect()` on a retained sync client raises `p4net.control.ConnectionError`. |
-| `RunningSwitch.async_client` | Stable since 1.7 | In the default mode, creates an unconnected client on first access. Each new connection reads P4Info from the switch. Shutdown closes and clears the cached client. Once the switch enters cleanup, accessing this property raises `NetworkNotRunningError` and calling `connect()` on a retained client raises `p4net.control.ConnectionError`. Access in external controller mode raises `NetworkError`. |
+| `RunningSwitch.async_client` | Stable | In the default mode, creates an unconnected client on first access. Each new connection reads P4Info from the switch. Shutdown closes and clears the cached client. Once the switch enters cleanup, accessing this property raises `NetworkNotRunningError` and calling `connect()` on a retained client raises `p4net.control.ConnectionError`. Access in external controller mode raises `NetworkError`. |
 | `RunningSwitch.boot_timestamp_us` | Stable | Unix microseconds recorded just before launching the BMv2 process. Raises `NetworkNotRunningError` if the underlying process has no boot timestamp. |
 | `NetworkError`, `NetworkAlreadyRunningError`, `NetworkNotRunningError`, `NodeNotFoundError` | Stable | Network lifecycle and node lookup errors. |
 
@@ -87,11 +63,11 @@ The sync and async clients have different call patterns and some different metho
 | Symbol | Tier | Scope |
 | --- | --- | --- |
 | `P4RuntimeClient` | Stable | Sync connection lifecycle, pipeline configuration, tables, counters, registers, multicast groups, and packet I/O. |
-| `AsyncP4RuntimeClient` | Stable since 1.7 | Async connection lifecycle, pipeline installation, tables, counters, registers, and packet I/O. See the [async guide](async-client.md#differences-from-the-sync-api) for differences from the sync API. |
-| `AsyncOperationCancelledError` | Stable since 1.7 | Async client cancellation error, subclassing `P4RuntimeError`. See the [async guide](async-client.md#errors-timeouts-and-cancellation) for the conditions that raise it. |
+| `AsyncP4RuntimeClient` | Stable | Async connection lifecycle, pipeline installation, tables, counters, registers, and packet I/O. See the [async guide](async-client.md#differences-from-the-sync-api) for differences from the sync API. |
+| `AsyncOperationCancelledError` | Stable | Async client cancellation error, subclassing `P4RuntimeError`. See the [async guide](async-client.md#errors-timeouts-and-cancellation) for the conditions that raise it. |
 | `set_default_action()`, `get_default_action()`, `reset_default_action()` on both clients | Stable | Set, read, and restore the action used when no entry matches. See [table default actions](async-client.md#table-default-actions). |
 | `P4RuntimeClient.read_counter`, `P4RuntimeClient.reset_counter` | Stable | Read or reset indirect counter cells. On BMv2, the P4Info counter unit determines which fields are reset. |
-| `P4RuntimeClient.read_register`, `P4RuntimeClient.write_register`, `AsyncP4RuntimeClient.read_register`, `AsyncP4RuntimeClient.write_register` | Stable | Read one cell as an integer or the full array as a list in index order. Write a single cell. See the [register migration](#register-migration). |
+| `P4RuntimeClient.read_register`, `P4RuntimeClient.write_register`, `AsyncP4RuntimeClient.read_register`, `AsyncP4RuntimeClient.write_register` | Stable | Read one cell as an integer or the full array as a list in index order. Write a single cell. See the [register example](examples/int.md#register-check). |
 | Automatic election ID generation | Provisional | `Network` in managed mode and async clients without an explicit ID use millisecond timestamps. A directly constructed sync client defaults to `(1, 0)`. The explicit `(high, low)` parameter format is stable. |
 | `P4InfoIndex` | Stable | P4Info loading, table/action/counter/register lookup, match and action encoding, and controller metadata helpers. The formatting method below has its own tier. |
 | `P4InfoIndex.decode_match` | Provisional | Formats matches using P4Info field widths: IPv4 at 32 bits, MAC at 48 bits, IPv6 at 128 bits, and decimal values at other widths. |

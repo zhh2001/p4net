@@ -21,40 +21,16 @@ description: p4net 公开接口的稳定性等级、弃用规则和各包分类�
 
 稳定和暂定 API 标为弃用后，在调用时发出 `DeprecationWarning`。接口至少在两个连续次版本中保持可用，包括开始发出警告的版本和下一个次版本。
 
-例如，1.2 中弃用的接口在 1.3 中仍可使用。暂定 API 最早可在 1.4 中移除或进行不兼容变更。稳定 API 也要完成这个周期，但只能在下一个主版本中移除或进行不兼容变更。实验性 API 不要求经过这一周期。
+例如，假设某个接口在 2.2 中首次发出弃用警告，它在 2.3 中仍可使用。暂定接口最早可在 2.4 中移除，稳定接口最早可在 3.0 中移除。
 
-## 从 1.x 迁移到 2.0 { #register-migration }
+<a id="交换机启动与拓扑快照"></a>
+<a id="p4runtime-客户端与寄存器"></a>
 
-P4Net 2.0 移除了 Thrift 配置参数，并将下列部分参数改为只能通过关键字传入。这些变更不经过两个次版本的弃用警告期。1.x 接口保持不变。
+## 升级到 2.0 { #register-migration }
 
-### 交换机启动与拓扑快照
-
-实验只使用 P4Runtime 时，可选用禁用 Thrift 的 BMv2。需要使用 `simple_switch_CLI` 时，请保留启用 Thrift 的构建。
-
-调用 `Topology.add_switch()`、`P4Switch` 或 `BMv2Switch` 时删除 `thrift_port`。直接构造 `P4Switch` 时，`cpu_port`、`log_level` 和 `pcap_enabled` 改用关键字传入。`Topology.from_dict()` 忽略旧快照中的 `thrift_port`，`to_dict()` 不再导出它。仍可用 `grpc_port` 指定 P4Runtime 端口。
-
-手动检查交换机时，可使用 [`s1 cli`](cli.md#switch-cli) 或读取 `net.switch("s1").bmv2.thrift_port`。该只读属性返回当前 CLI 端口，不可用时返回 `None`。重启后端口可能变化。
-
-`Network` 分配 CLI 端口时会避开所有计划使用的 gRPC 端口。如果直接启动多台 `BMv2Switch`，请在启动第一台之前将所有 gRPC 端口放入集合 `ports`，每次调用 `start(reserved_ports=ports)` 时传入同一个集合。启用 Thrift 时，每次调用都会将分配到的 CLI 端口加入集合。
-
-### P4Runtime 客户端与寄存器
-
-自行构造 `P4RuntimeClient` 或 `AsyncP4RuntimeClient` 时，删除 `thrift_address` 参数。异步客户端现在只接受关键字形式的 `election_id`。如果之前按位置传入 Thrift 地址和选举 ID，请删除地址，改用 `election_id=(high, low)` 指定选举 ID。如何选择主控见[异步示例](async-client.md#async-registers)。
-
-两个客户端都通过 P4Runtime `RegisterEntry` 读写 `bit<W>` 类型的寄存器。索引传入整数，写入值传入非负整数。备用控制器可以读取寄存器，写入时会抛出 `NotPrimaryError`。请求失败时不会改用 Thrift 重试。工具链版本见 [BMv2 和 PI 要求](getting-started/installation.md#register-access)。
-
-`read_register()` 和 `write_register()` 的签名和返回类型保持不变。例如，加载 [INT 示例](examples/int.md)的流水线后，可以在 `setup(net)` 中使用交换机的客户端。
-
-```python
-client = net.switch("s1").client
-client.write_register("MyIngress.switch_id", index=0, value=1)
-assert client.read_register("MyIngress.switch_id", index=0) == 1
-assert client.read_register("MyIngress.switch_id") == [1]
-```
+[升级指南](migration.md)列出了交换机和客户端构造参数的变化、拓扑快照的处理方式，以及本次发布的弃用警告期例外。寄存器读写见[同步示例](examples/int.md#register-check)和[异步示例](async-client.md#async-registers)。
 
 ## 异步客户端
-
-`AsyncP4RuntimeClient`、`AsyncOperationCancelledError` 和 `RunningSwitch.async_client` 在 1.6.0 中以暂定 API 引入，1.7.0 起属于稳定 API，遵循相同的兼容规则。
 
 同步和异步客户端的调用方式、部分方法和返回值不同。例如，同步客户端通过 `set_pipeline_config()` 安装流水线，异步客户端使用 `await push_pipeline()`。完整差异和事件循环要求见[异步客户端指南](async-client.md)。
 
@@ -78,7 +54,7 @@ assert client.read_register("MyIngress.switch_id") == [1]
 | `Network.boot_timestamps` | 稳定 | 每次返回一个新字典，将交换机名映射到对应的 `boot_timestamp_us`。修改该字典不影响网络状态。网络未运行时抛出 `NetworkNotRunningError`。 |
 | `RunningHost` | 稳定 | 主机描述、命名空间和接口访问、地址、命令执行及 ping。 |
 | `RunningSwitch` | 稳定 | 交换机描述、BMv2 进程及日志路径。默认模式还提供 `client` 和 `compile_result`。使用外部控制器时，访问这两个属性会抛出 `NetworkError`。网络开始清理客户端后，对已取得的同步客户端调用 `connect()` 会抛出 `p4net.control.ConnectionError`。 |
-| `RunningSwitch.async_client` | 稳定，自 1.7 起 | 默认模式下，首次访问时为该交换机创建一个未连接的客户端。每次建立新连接时，客户端从交换机回读 P4Info。网络关闭时会关闭连接并清除缓存。交换机进入清理阶段后，访问该属性会抛出 `NetworkNotRunningError`，对已取得的客户端调用 `connect()` 会抛出 `p4net.control.ConnectionError`。使用外部控制器时，访问该属性会抛出 `NetworkError`。 |
+| `RunningSwitch.async_client` | 稳定 | 默认模式下，首次访问时为该交换机创建一个未连接的客户端。每次建立新连接时，客户端从交换机回读 P4Info。网络关闭时会关闭连接并清除缓存。交换机进入清理阶段后，访问该属性会抛出 `NetworkNotRunningError`，对已取得的客户端调用 `connect()` 会抛出 `p4net.control.ConnectionError`。使用外部控制器时，访问该属性会抛出 `NetworkError`。 |
 | `RunningSwitch.boot_timestamp_us` | 稳定 | 启动 BMv2 进程前记录的 Unix 微秒时间戳。底层进程没有启动时间戳时抛出 `NetworkNotRunningError`。 |
 | `NetworkError`、`NetworkAlreadyRunningError`、`NetworkNotRunningError`、`NodeNotFoundError` | 稳定 | 网络启停和节点查询错误。 |
 
@@ -87,11 +63,11 @@ assert client.read_register("MyIngress.switch_id") == [1]
 | 符号 | 等级 | 范围 |
 | --- | --- | --- |
 | `P4RuntimeClient` | 稳定 | 同步连接管理、流水线配置、表项、计数器、寄存器、组播组和报文收发。 |
-| `AsyncP4RuntimeClient` | 稳定，自 1.7 起 | 异步连接管理、流水线安装、表项、计数器、寄存器和报文收发。与同步接口的差异见[异步指南](async-client.md#与同步接口的区别)。 |
-| `AsyncOperationCancelledError` | 稳定，自 1.7 起 | 异步客户端的取消异常，继承 `P4RuntimeError`。具体触发条件见[异步指南](async-client.md#错误超时与取消)。 |
+| `AsyncP4RuntimeClient` | 稳定 | 异步连接管理、流水线安装、表项、计数器、寄存器和报文收发。与同步接口的差异见[异步指南](async-client.md#与同步接口的区别)。 |
+| `AsyncOperationCancelledError` | 稳定 | 异步客户端的取消异常，继承 `P4RuntimeError`。具体触发条件见[异步指南](async-client.md#错误超时与取消)。 |
 | 两种客户端的 `set_default_action()`、`get_default_action()`、`reset_default_action()` | 稳定 | 设置、读取和恢复查表未命中时执行的动作。详见[表的默认动作](async-client.md#表的默认动作)。 |
 | `P4RuntimeClient.read_counter`、`P4RuntimeClient.reset_counter` | 稳定 | 读取或重置间接计数器单元。BMv2 按 P4Info 中的计数单位清零对应字段。 |
-| `P4RuntimeClient.read_register`、`P4RuntimeClient.write_register`、`AsyncP4RuntimeClient.read_register`、`AsyncP4RuntimeClient.write_register` | 稳定 | 读单元返回整数，读整个数组返回按索引排列的列表。每次写入一个单元。见[寄存器迁移说明](#register-migration)。 |
+| `P4RuntimeClient.read_register`、`P4RuntimeClient.write_register`、`AsyncP4RuntimeClient.read_register`、`AsyncP4RuntimeClient.write_register` | 稳定 | 读单元返回整数，读整个数组返回按索引排列的列表。每次写入一个单元。见[寄存器示例](examples/int.md#register-check)。 |
 | 自动生成选举 ID 的策略 | 暂定 | `Network` 的内置客户端和未显式指定 ID 的异步客户端使用毫秒时间戳。直接创建的同步客户端默认使用 `(1, 0)`。显式传入的 `(high, low)` 参数格式保持稳定。 |
 | `P4InfoIndex` | 稳定 | P4Info 加载、表/动作/计数器/寄存器查询、匹配和动作编码，以及控制器元数据处理。下方单列的格式化方法有自己的等级。 |
 | `P4InfoIndex.decode_match` | 暂定 | 按 P4Info 字段位宽格式化匹配值：32 位为 IPv4，48 位为 MAC，128 位为 IPv6，其他位宽为十进制。 |

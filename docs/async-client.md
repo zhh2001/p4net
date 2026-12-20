@@ -4,7 +4,7 @@ description: Connecting the async P4Runtime client, managing primary status, pro
 
 # Async client
 
-`AsyncP4RuntimeClient` uses `grpc.aio` for concurrent switch programming and PacketIn handling in an event loop. It shares table encodings and the exception hierarchy with `P4RuntimeClient`, but some methods, call patterns, and return types differ. It has been a [stable API](api-stability.md#p4netcontrol) since P4Net 1.7.0.
+`AsyncP4RuntimeClient` is a [stable API](api-stability.md#p4netcontrol) built on `grpc.aio`. Use it to program multiple switches concurrently or receive PacketIn messages in an event loop. It shares table encodings and exceptions with `P4RuntimeClient`. Some methods, call patterns and return types differ.
 
 ## Complete example
 
@@ -112,7 +112,7 @@ The switch can apply a pipeline change even if the client times out. Both client
 
 ## Register access { #async-registers }
 
-Both clients use P4Runtime `RegisterEntry`. Check the [BMv2 and PI versions](getting-started/installation.md#register-access) and [constructor changes](api-stability.md#register-migration) when upgrading from 1.x.
+Both clients use P4Runtime `RegisterEntry`. Check the [BMv2 and PI versions](getting-started/installation.md#register-access) before running the example. Use `await` with the same arguments and return values as in the [sync example](examples/int.md#register-check).
 
 To try a register with the complete example above, change the switch's `p4_src` to `Path("examples/int/int.p4")`. This [INT pipeline](examples/int.md) has a one-cell register. Add the following lines inside `async with client:` before the table write.
 

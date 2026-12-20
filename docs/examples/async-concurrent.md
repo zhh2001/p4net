@@ -56,5 +56,5 @@ Each host is on its own IPv4 subnet. `setup(net)` adds a `/32` on-link route and
 
 ## See also
 
-- [Async client](../async-client.md) — overview, mastership patterns, cancellation semantics.
-- [API Stability](../api-stability.md) covers `AsyncP4RuntimeClient`, stable since 1.7.0.
+- The [async client guide](../async-client.md) covers election IDs, primary status and connection management.
+- [API stability](../api-stability.md#p4netcontrol) lists the compatibility guarantees for the control plane.

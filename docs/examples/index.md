@@ -6,10 +6,10 @@ description: Nine runnable p4net topologies covering forwarding, per-direction l
 
 The repository's `examples/` directory contains nine runnable topologies. [Install the external tools](../getting-started/installation.md#required-external-tools) and [install the CLI with pipx](../getting-started/installation.md#install-cli).
 
-For a new checkout, use the commands below. If you already have the repository, run the last command from its root.
+Download the examples for P4Net 2.0.0 and start the port swap topology. If you already followed the home page instructions, run just the last command from the repository root.
 
 ```sh
-git clone https://github.com/zhh2001/p4net.git
+git clone --branch v2.0.0 --depth 1 https://github.com/zhh2001/p4net.git
 cd p4net
 sudo p4net examples/quick_start/quick_start.py
 ```

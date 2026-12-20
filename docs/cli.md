@@ -112,7 +112,7 @@ h2    10.0.0.2/24  fd00::2/64   h2-eth0
 
 ### `switches`
 
-List each switch's gRPC address, BMv2 process ID and log file path. External controller mode also shows the device ID. In P4Net 2.0, `thrift_port` shows the current port for the official BMv2 CLI. A dash (`-`) means no listener was detected.
+List each switch's gRPC address, BMv2 process ID and log file path. External controller mode also shows the device ID. `thrift_port` shows the current port for the official BMv2 CLI. A dash (`-`) means no listener was detected.
 
 ### `pingall [count] [timeout]`
 
@@ -224,7 +224,7 @@ Show the path of the switch's BMv2 log file. A relative `--log-dir` produces a r
 
 ### `<switch> cli` { #switch-cli }
 
-In P4Net 2.0, `s1 cli` opens BMv2's `simple_switch_CLI` for `s1`. This also works in external controller mode once the controller loads a pipeline. Use a [Thrift-enabled build](getting-started/installation.md#required-external-tools) and put `simple_switch_CLI` on the same `PATH` as the running experiment.
+`s1 cli` opens BMv2's `simple_switch_CLI` for `s1`. This also works in external controller mode once the controller loads a pipeline. Use a [Thrift-enabled build](getting-started/installation.md#required-external-tools) and put `simple_switch_CLI` on the same `PATH` as the running experiment.
 
 ```text
 p4net> switches

@@ -4,7 +4,7 @@ description: Create one switch and two hosts, then verify bidirectional connecti
 
 # Quick Start
 
-This example creates two Linux hosts and one BMv2 switch, then checks both directions with `pingall`. First [install the CLI with pipx](installation.md#install-cli) and check that `sudo p4net --help` works.
+This example creates two Linux hosts and one BMv2 switch, then checks both directions with `pingall`. Follow [Installation](installation.md) to set up the toolchain and CLI first.
 
 ```text
 h1 (10.0.0.1/24) ---- 1 [ s1 ] 2 ---- h2 (10.0.0.2/24)
@@ -100,11 +100,13 @@ V1Switch(MyParser(), MyVerifyChecksum(), MyIngress(), MyEgress(),
 
 ## Start the network
 
-Run from the directory containing both files:
+For a global pipx installation, run this command in the directory containing both files.
 
 ```bash
 sudo p4net quickstart.py
 ```
+
+For a [project virtual environment](installation.md#project-environments), keep the environment active and run `sudo "$(command -v p4net)" quickstart.py` instead.
 
 The CLI loads the module-level `topology`, compiles the P4 program, creates host namespaces and links, starts BMv2, and installs the pipeline through P4Runtime. It then displays the `p4net>` prompt.
 

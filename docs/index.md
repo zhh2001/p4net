@@ -10,14 +10,14 @@ Linux network namespaces isolate experiment hosts, and virtual Ethernet (`veth`)
 
 ## Install
 
-Follow the [installation guide](getting-started/installation.md) to set up p4c, BMv2, and the `p4net` CLI.
+This guide and its examples cover **P4Net 2.0.0**. Follow [Installation](getting-started/installation.md) to set up p4c, BMv2 and P4Net. For an existing installation, see [Upgrade to 2.0](migration.md).
 
 ## Try L3 forwarding
 
-With the CLI installed, clone the repository and launch the example.
+After installing the CLI globally with pipx, download the examples for 2.0.0 and start the topology.
 
 ```sh
-git clone https://github.com/zhh2001/p4net.git
+git clone --branch v2.0.0 --depth 1 https://github.com/zhh2001/p4net.git
 cd p4net
 sudo p4net examples/l3_forwarding/topology.py
 ```
@@ -79,4 +79,4 @@ The script prints `True` when `h1` receives a reply from `h2`. The network shuts
 
 ## Project status
 
-This documentation covers P4Net **v2.0.0**. If you use 1.x, start with the [2.0 migration guide](api-stability.md#register-migration). See the [changelog](changelog.md), [API stability policy](api-stability.md), and [roadmap](roadmap.md).
+See the [changelog](changelog.md), [API stability policy](api-stability.md), and [roadmap](roadmap.md).

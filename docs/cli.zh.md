@@ -60,7 +60,7 @@ sudo p4net --external-controller topology.py
 
 此模式可以省略交换机的 `p4_src`。例如，声明 `topology.add_switch("s1", device_id=1, grpc_port=9559)` 后，`s1` 的连接地址为 `127.0.0.1:9559`，设备 ID 为 `1`。控制器需与 `p4net` 处于同一个网络命名空间，通常在同一台机器的另一个终端启动即可。在交互终端输入 `switches` 可查看各交换机的 gRPC 地址和设备 ID。在 Python 中，可读取 `net.switch("s1").bmv2` 的 `grpc_address` 和 `device_id` 属性。
 
-BMv2 启动时没有转发流水线。控制器连接后，先通过 P4Runtime 仲裁成为主控，再用 BMv2 JSON 和 P4Info 下发流水线。下面的命令会从[快速开始中的 P4 程序](getting-started/quickstart.md#创建两个文件)生成这两个文件。
+BMv2 启动时没有转发流水线。控制器连接后，先通过 P4Runtime 仲裁成为主控，再用 BMv2 JSON 和 P4Info 下发流水线。下面的命令会从[快速上手中的 P4 程序](getting-started/quickstart.md#创建两个文件)生成这两个文件。
 
 ```bash
 p4c --target bmv2 --arch v1model --p4runtime-files port_swap.p4info.txtpb \
@@ -112,7 +112,7 @@ h2    10.0.0.2/24  fd00::2/64   h2-eth0
 
 ### `switches`
 
-列出每台交换机的 gRPC 地址、BMv2 进程 PID 和日志文件路径。使用外部控制器时，还会显示设备 ID。P4Net 2.0 的 `thrift_port` 列显示 BMv2 官方 CLI 当前使用的端口，`-` 表示未检测到监听端口。
+列出每台交换机的 gRPC 地址、BMv2 进程 PID 和日志文件路径。使用外部控制器时，还会显示设备 ID。`thrift_port` 列显示 BMv2 官方 CLI 当前使用的端口，`-` 表示未检测到监听端口。
 
 ### `pingall [count] [timeout]`
 
@@ -224,7 +224,7 @@ hello
 
 ### `<switch> cli` { #switch-cli }
 
-在 P4Net 2.0 中，输入 `s1 cli` 即可打开连接到 `s1` 的 BMv2 官方工具 `simple_switch_CLI`。使用外部控制器时，等控制器下发流水线后也可使用。请[启用 BMv2 的 Thrift 支持](getting-started/installation.md#required-external-tools)，并确保实验进程能从 `PATH` 找到 `simple_switch_CLI`。
+输入 `s1 cli` 即可打开连接到 `s1` 的 BMv2 官方工具 `simple_switch_CLI`。使用外部控制器时，等控制器下发流水线后也可使用。请[启用 BMv2 的 Thrift 支持](getting-started/installation.md#required-external-tools)，并确保实验进程能从 `PATH` 找到 `simple_switch_CLI`。
 
 ```text
 p4net> switches
