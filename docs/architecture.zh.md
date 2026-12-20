@@ -44,7 +44,7 @@ flowchart TB
 - `NetworkNamespace` 通过 `pyroute2` 创建和删除命名空间，`exec()` 和 `popen()` 通过 `ip netns exec` 执行命令。
 - `VethPair` 通过 `pyroute2` 创建接口，将任一端移入命名空间，并配置地址、MAC、MTU 和接口状态。
 - `apply_netem()` 使用 `tc qdisc replace` 配置出方向的时延、抖动、丢包和速率。`clear_qdisc()` 删除根 qdisc，未配置 qdisc 时可重复调用。
-- `BMv2Switch` 启动 `simple_switch_grpc`，构造参数，管理日志文件和进程退出。`wait_until_ready()` 检查子进程仍在运行，且同时持有 gRPC 和 Thrift 监听套接字。监听套接字属于其他进程时，启动失败。
+- `BMv2Switch` 启动 `simple_switch_grpc`，构造参数，管理日志文件和进程退出。`wait_until_ready()` 检查子进程仍在运行，且持有 gRPC 监听套接字。监听套接字属于其他进程时，启动失败。
 - `NSProcess` 封装由 `NetworkNamespace.popen()` 启动的子进程。`close()` 只更新 `repr()` 显示的状态。通过 `with` 使用 `NSProcess` 时，退出代码块会停止仍在运行的子进程并等待其退出。
 - `disable_ipv6()` 和 `enable_ipv6()` 修改指定网络命名空间中接口的 IPv6 sysctl 配置。传入 `None` 时使用调用进程所在的网络命名空间。
 
@@ -68,7 +68,7 @@ BMv2 启动超时只接受有限的正整数或浮点数，不接受 `bool`。`B
 
 端口号必须是 `int`，不接受 `bool`。主机端口号为非负整数，交换机数据端口范围是 `0..510`，CPU 端口范围是 `1..510`。交换机端口 `0` 可显式指定。自动分配使用 `1..510`，跳过 CPU 端口，用尽后报 `TopologyError`。非法端口值直接报错，不转换字符串或浮点数。导入拓扑中的交换机数据端口也由 `Topology.validate()` 检查。
 
-交换机的 `device_id`、`grpc_port` 和 `thrift_port` 同样只接受 `int`，不接受 `bool`。设备 ID 范围是 `0..2147483647`，gRPC 和 Thrift 端口范围是 `1024..65535`。向 `Topology.add_switch()` 传入 `None` 时自动分配。非法类型会在构造时抛出 `TopologyError`，从字典导入拓扑时也一样。
+交换机的 `device_id` 和 `grpc_port` 同样只接受 `int`，不接受 `bool`。设备 ID 范围是 `0~2147483647`，gRPC 端口范围是 `1024~65535`。向 `Topology.add_switch()` 传入 `None` 时自动分配。非法类型会在构造时抛出 `TopologyError`，从字典导入拓扑时也一样。
 
 交换机 `log_level` 接受小写字符串 `trace`、`debug`、`info`、`warn` 和 `error`，默认值为 `info`。非法类型或值在构造描述对象及 `from_dict()` 导入时抛出 `TopologyError`，直接构造 `BMv2Switch` 时抛出 `ValueError`。
 
@@ -102,7 +102,7 @@ IPv4 和 IPv6 地址只能配置在主机端点。交换机数据端口上的 `i
 
 链路参数支持三种形式：对称值、`delay_a_to_b` 这样的逐方向值，以及 `delay_a_to_b_extra` 这样的附加值。附加值需要对称基础值。例如，`delay="100ms"` 加 `delay_a_to_b_extra="100ms"`，得到 `a` 到 `b` 方向 200 ms、反向 100 ms 的时延。对称值不能与同一参数的直接逐方向覆盖值混用。
 
-描述对象在构造时检查字段值和参数组合。`Topology.validate()` 进一步检查端点引用、自环、端口和设备 ID 冲突、交换机服务端口冲突、接口名及主机地址冲突。网络启动时会调用它，除非设置了 `unsafe=True`。CLI 执行 `topology graph` 前也会校验。
+描述对象在构造时检查字段值和参数组合。`Topology.validate()` 进一步检查端点引用、自环、端口和设备 ID 冲突、gRPC 端口冲突、接口名及主机地址冲突。网络启动时会调用它，除非设置了 `unsafe=True`。CLI 执行 `topology graph` 前也会校验。
 
 链路丢包率接受有限的整数、浮点数或 `None`，不接受 `bool`。对称值和逐方向值范围为 `0..100`，逐方向附加值必须非负且需要对称基础值，合计超过 `100` 时报错。非法类型或非有限值在构造时抛出 `TopologyError`，`add_link()` 和 `from_dict()` 也一样。直接调用 `apply_netem(loss_pct=...)` 时使用相同数值类型及 `0..100` 范围，非法值在运行 `tc` 前抛出 `TcError`。
 
@@ -136,7 +136,7 @@ IPv4 和 IPv6 地址只能配置在主机端点。交换机数据端口上的 `i
 4. 为每台主机创建命名空间，启用回环接口。
 5. 创建 veth 对。对于接入 BMv2 的链路，关闭两端的发送校验和卸载，让报文进入交换机前已带有完整的校验和。将主机侧接口移入对应命名空间，配置 IPv6、地址、MAC、MTU 和接口状态，再应用各方向的链路参数。
 6. 添加已配置的 IPv4 和 IPv6 默认路由。
-7. 逐台启动 BMv2，确认当前进程持有 gRPC 和 Thrift 监听套接字后，再启动下一台交换机。
+7. 逐台启动 BMv2，确认进程持有 gRPC 监听套接字后再启动下一台。启用 Thrift 时，P4Net 从内核提供的空闲端口中选择 CLI 端口，排除拓扑中所有 gRPC 端口和已分配的 CLI 端口。BMv2 可能在 gRPC 就绪后才开始监听 CLI 端口。
 8. 为每台交换机连接一个同步 P4Runtime 客户端，下发流水线。
 9. 等待已配置的 IPv6 地址完成重复地址检测，所有主机共用五秒等待时间。检测失败或等待超时则启动失败。
 10. 创建 `RunningHost` 和 `RunningSwitch` 对象，供 `host()`、`switch()`、`hosts` 和 `switches` 访问。

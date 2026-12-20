@@ -34,6 +34,7 @@ def _make_switch(name: str, *, grpc: str = "127.0.0.1:50051", pid: int = 12345) 
     s = MagicMock(name=f"RunningSwitch-{name}")
     bmv2 = MagicMock()
     bmv2.grpc_address = grpc
+    bmv2.thrift_port = None
     bmv2.pid = pid
     bmv2.log_file = Path(f"/tmp/{name}.log")
     s.bmv2 = bmv2
@@ -266,6 +267,41 @@ def test_switches_lists_each_switch(two_host_network: MagicMock) -> None:
     assert "/tmp/s1.log" in out
 
 
+@pytest.mark.parametrize("external", [False, True])
+def test_switch_cli_uses_runtime_port(
+    two_host_network: MagicMock, external: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_host_network.external_controller = external
+    two_host_network.switches["s1"].bmv2.thrift_port = 40331
+    d = CommandDispatcher(two_host_network)
+    run = MagicMock()
+    monkeypatch.setattr(subprocess, "run", run)
+    assert "40331" in d.dispatch("switches")
+    assert "simple_switch_CLI" in d.dispatch("help s1 cli")
+    assert d.dispatch("s1 cli") == ""
+    run.assert_called_once_with(
+        ["simple_switch_CLI", "--thrift-ip", "127.0.0.1", "--thrift-port", "40331"], check=True
+    )
+
+
+def test_switch_cli_errors(two_host_network: MagicMock, monkeypatch: pytest.MonkeyPatch) -> None:
+    d = CommandDispatcher(two_host_network)
+    run = MagicMock()
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises(CLIUsageError, match="takes no arguments"):
+        d.dispatch("s1 cli --thrift-port 9090")
+    with pytest.raises(CLIUsageError, match="Thrift-enabled"):
+        d.dispatch("s1 cli")
+    run.assert_not_called()
+    two_host_network.switches["s1"].bmv2.thrift_port = 40331
+    run.side_effect = FileNotFoundError()
+    with pytest.raises(CLIUsageError, match="Cannot launch simple_switch_CLI"):
+        d.dispatch("s1 cli")
+    run.side_effect = subprocess.CalledProcessError(2, "simple_switch_CLI")
+    with pytest.raises(CLIUsageError, match="exited with status 2"):
+        d.dispatch("s1 cli")
+
+
 def test_switches_handles_no_switches() -> None:
     d = CommandDispatcher(_make_network(hosts={"h1": _make_host("h1", "10.0.0.1", {})}))
     out = d.dispatch("switches")
@@ -278,8 +314,8 @@ def test_switches_shows_device_id_for_external_controller(two_host_network: Magi
     dispatcher = CommandDispatcher(two_host_network)
 
     header, row = dispatcher.dispatch("switches").splitlines()
-    assert header.split() == ["name", "grpc_addr", "device_id", "pid", "log_file"]
-    assert row.split() == ["s1", "127.0.0.1:50051", "42", "12345", "/tmp/s1.log"]
+    assert header.split() == ["name", "grpc_addr", "device_id", "thrift_port", "pid", "log_file"]
+    assert row.split() == ["s1", "127.0.0.1:50051", "42", "-", "12345", "/tmp/s1.log"]
     assert header.index("device_id") == row.index("42")
 
 

@@ -755,6 +755,10 @@ class Network:
                 )
 
         # 9. BMv2 switches
+        reserved_ports = {
+            int(sw.grpc_port) if sw.grpc_port is not None else 50051
+            for sw in self._topology.switches.values()
+        }
         for sw_name, sw in self._topology.switches.items():
             port_to_iface = self._port_to_iface_for(sw_name)
             compile_result = self._compile_results.get(sw_name)
@@ -763,7 +767,6 @@ class Network:
                 sw_name,
                 device_id=int(sw.device_id) if sw.device_id is not None else 0,
                 grpc_port=int(sw.grpc_port) if sw.grpc_port is not None else 50051,
-                thrift_port=int(sw.thrift_port) if sw.thrift_port is not None else 9090,
                 bmv2_json=compile_result.bmv2_json if compile_result is not None else None,
                 port_to_iface=port_to_iface,
                 log_dir=self._log_dir,
@@ -772,7 +775,7 @@ class Network:
                 log_level=sw.log_level,
             )
             with defer_cleanup_signals():
-                bmv2.start()
+                bmv2.start(reserved_ports=reserved_ports)
                 self._bmv2_switches[sw_name] = bmv2
             bmv2.wait_until_ready()
             logger.info("BMv2 %r ready on %s", sw_name, bmv2.grpc_address)

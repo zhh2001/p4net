@@ -49,7 +49,7 @@ tail -n 80 ./logs/s1.log
 sudo sh -c 'command -v p4c simple_switch_grpc ip tc ping sysctl'
 ```
 
-缺少的工具按[安装指南](getting-started/installation.md#required-external-tools)补齐。如果缺少 `simple_switch_CLI`，请核对[当前版本和客户端的寄存器访问要求](getting-started/installation.md#register-access)。
+缺少的工具按[安装指南](getting-started/installation.md#required-external-tools)补齐。如果缺少 `simple_switch_CLI`，请参阅 [2.0 的手动检查说明](cli.md#switch-cli)或 [1.x 的寄存器访问要求](getting-started/installation.md#register-access)。
 
 如果工具安装在自定义目录中，可在这次启动时显式加入 `PATH`。将 `/opt/p4-tools/bin` 替换为实际目录。
 
@@ -68,22 +68,19 @@ sudo env "PATH=/opt/p4-tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/b
 
 ## BMv2 提前退出或 gRPC 端口未就绪
 
-`BMv2StartupError` 会报告进程提前退出（`exited before becoming ready`）、端口被其他进程占用（`already in use by another process`）或等待超时（`did not open its gRPC and Thrift ports within 10.0s`）。先查看异常指出的交换机日志，检查 BMv2 参数、接口错误和端口冲突。
+`BMv2StartupError` 会报告进程提前退出（`exited before becoming ready`）、端口被其他进程占用（`already in use by another process`）或等待超时（`did not open its gRPC port within 10.0s`）。先查看异常指出的交换机日志，检查 BMv2 参数、接口错误和端口冲突。
 
 等待超时时，p4net 会在交换机日志旁保存 `s1.startup-<pid>-<timestamp>.json` 诊断文件，并在异常中给出路径。文件保留最后一次监听检查结果，以及启动回滚停止 BMv2 前的进程和线程状态。交换机日志为空时可查看该文件。无法读取的 procfs 项会列在 `read_errors` 中；诊断文件写入失败时仍报告原始超时错误。
 
-BMv2 同时使用 gRPC 和 Thrift 端口。第一个交换机默认使用 50051 和 9090，后续交换机的端口依次加一。分别检查两个监听端口：
+2.0 开发版在启动时检查 gRPC 端口。第一台交换机默认使用 50051，后续交换机的默认端口依次加一。可用以下命令检查第一台交换机的监听端口。
 
 ```bash
 sudo ss -ltnp 'sport = :50051'
-sudo ss -ltnp 'sport = :9090'
 ```
 
-将监听进程的 PID 与 `switches` 中的交换机 PID 对应起来。gRPC 绑定失败后，BMv2 仍可能继续运行 Thrift 服务，进程存活时也需检查日志中的 `Address already in use`。
+将监听进程的 PID 与 `switches` 中的交换机 PID 对照。gRPC 绑定失败后，BMv2 进程仍可能存活，需检查日志中的 `Address already in use`。关闭占用端口的实验，或在 `add_switch()` 中指定其他 `grpc_port`。`Topology.validate()` 会在创建运行资源前检查 gRPC 端口是否重复。
 
-根据 PID 确认端口所属的实验，关闭对应实验，或选择其他端口。新拓扑可在 `add_switch()` 中通过 `grpc_port` 和 `thrift_port` 指定端口。默认端口按交换机添加顺序分配。
-
-同一拓扑中，所有 gRPC 和 Thrift 端口都必须互不重复，包括同一台交换机的两个端口。`Topology.validate()` 会在创建运行资源前通过 `TopologyError` 报告配置冲突。端口被其他进程占用时，BMv2 启动检查会报错，需要另选端口。
+使用 1.x 时还要检查 Thrift 端口，第一台交换机默认使用 9090。使用 2.0 时，请删除交换机构造参数中的 `thrift_port`。需要使用官方 CLI 时，[查看运行时端口](cli.md#switch-cli)。如果 `switches` 显示 `-`，表示未检测到监听端口。检查 `simple_switch_grpc --help` 中是否有 `--thrift-port`。若缺少该选项，请换用启用 Thrift 的 BMv2 来运行官方 CLI。
 
 如果交换机确实需要更长的启动时间，直接使用底层 `BMv2Switch` 时可设置 `startup_timeout`，或调用 `wait_until_ready(timeout=...)`。`Network` 使用默认的 10 秒等待时间。
 

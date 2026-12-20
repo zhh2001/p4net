@@ -32,15 +32,13 @@ def network(tmp_path: Path, device_id: int) -> Iterator[Network]:
     topo = Topology()
     topo.add_host(first, ip="10.240.0.1/24", mac="00:00:00:00:00:01")
     topo.add_host(second, ip="10.240.0.2/24", mac="00:00:00:00:00:02")
-    with socket.socket() as grpc, socket.socket() as thrift:
+    with socket.socket() as grpc:
         grpc.bind(("127.0.0.1", 0))
-        thrift.bind(("127.0.0.1", 0))
         topo.add_switch(
             switch,
             _SOURCE,
             device_id=device_id,
             grpc_port=grpc.getsockname()[1],
-            thrift_port=thrift.getsockname()[1],
         )
     topo.add_link(first, switch, port_b=1)
     topo.add_link(second, switch, port_b=2)
@@ -77,12 +75,11 @@ def test_switch_numbers_survive_round_trip_and_forward(network: Network, device_
     runtime = network._bmv2_switches[switch.name]
     client = switch.client
     assert descriptor.device_id == runtime.device_id == client.device_id == device_id
-    for field in ("device_id", "grpc_port", "thrift_port"):
+    for field in ("device_id", "grpc_port"):
         value = getattr(descriptor, field)
         assert type(value) is int and getattr(runtime, field) == value
-    for port in (descriptor.grpc_port, descriptor.thrift_port):
-        with socket.create_connection(("127.0.0.1", port), timeout=2):
-            pass
+    with socket.create_connection(("127.0.0.1", descriptor.grpc_port), timeout=2):
+        pass
     routes = (("10.240.0.1/32", 1), ("10.240.0.2/32", 2))
     with patch.object(client._stub, "Write", wraps=client._stub.Write) as rpc:
         for address, port in routes:

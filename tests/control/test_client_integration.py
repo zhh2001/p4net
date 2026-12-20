@@ -46,16 +46,13 @@ def compiled_artifacts(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Pa
 
 @pytest.fixture
 def bmv2(compiled_artifacts: dict[str, Path], tmp_path: Path) -> Iterator[BMv2Switch]:
-    with socket.socket() as grpc_socket, socket.socket() as thrift_socket:
+    with socket.socket() as grpc_socket:
         grpc_socket.bind(("127.0.0.1", 0))
-        thrift_socket.bind(("127.0.0.1", 0))
         grpc_port = grpc_socket.getsockname()[1]
-        thrift_port = thrift_socket.getsockname()[1]
     sw = BMv2Switch(
         "s_p4rt",
         device_id=0,
         grpc_port=grpc_port,
-        thrift_port=thrift_port,
         bmv2_json=compiled_artifacts["bmv2_json"],
         port_to_iface={},
         log_dir=tmp_path / "logs",
@@ -142,7 +139,6 @@ def test_stream_end_clears_state_and_allows_reconnect(
         "s_p4rt_replacement",
         device_id=0,
         grpc_port=int(bmv2.grpc_address.rsplit(":", 1)[1]),
-        thrift_port=bmv2.thrift_port,
         bmv2_json=compiled_artifacts["bmv2_json"],
         port_to_iface={},
         log_dir=tmp_path / "restart-logs",

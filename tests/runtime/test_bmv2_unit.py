@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -16,6 +17,7 @@ from p4net.runtime import (
     BMv2StartupError,
     BMv2Switch,
 )
+from p4net.runtime.bmv2 import _supports_thrift
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -32,7 +34,6 @@ def _make_switch(
     grpc_bind_addr: str = "127.0.0.1",
     binary: str = "simple_switch_grpc",
     grpc_port: int = 50051,
-    thrift_port: int = 9090,
     device_id: int = 0,
     name: str = "s1",
     startup_timeout: float = 10.0,
@@ -41,7 +42,6 @@ def _make_switch(
         name,
         device_id=device_id,
         grpc_port=grpc_port,
-        thrift_port=thrift_port,
         bmv2_json=tmp_path / "program.json",
         port_to_iface=port_to_iface or {},
         log_dir=tmp_path / "logs",
@@ -55,6 +55,7 @@ def _make_switch(
 
 
 def _patch_which(mocker: MockerFixture, *, found: bool = True) -> MagicMock:
+    mocker.patch("p4net.runtime.bmv2._supports_thrift", return_value=False)
     return mocker.patch(
         "p4net.runtime.bmv2.shutil.which",
         return_value="/usr/local/bin/simple_switch_grpc" if found else None,
@@ -166,7 +167,6 @@ def test_constructor_rejects_empty_name(tmp_path: Path) -> None:
             "",
             device_id=0,
             grpc_port=50051,
-            thrift_port=9090,
             bmv2_json=tmp_path / "program.json",
             port_to_iface={},
             log_dir=tmp_path / "logs",
@@ -270,11 +270,47 @@ def test_argv_custom_binary_used(tmp_path: Path) -> None:
     assert argv[0] == "my-bmv2"
 
 
-def test_argv_log_level_and_thrift_and_device_id(tmp_path: Path) -> None:
-    sw = _make_switch(tmp_path, log_level="debug", thrift_port=9095, device_id=42)
-    argv = sw._build_argv()
+def test_probe_rechecks_binary_even_when_file_metadata_matches(tmp_path: Path) -> None:
+    binary = tmp_path / "switch"
+    binary.write_text("#!/bin/sh\necho --thrift-port\n")
+    binary.chmod(0o755)
+    assert _supports_thrift(str(binary))
+    before = binary.stat()
+    binary.write_text("#!/bin/sh\necho --other-flags\n")
+    os.utime(binary, ns=(before.st_atime_ns, before.st_mtime_ns))
+    assert binary.stat().st_size == before.st_size
+    assert not _supports_thrift(str(binary))
+
+
+def test_probe_reports_failed_or_missing_binary(tmp_path: Path) -> None:
+    binary = tmp_path / "switch"
+    binary.write_text("#!/bin/sh\nexit 1\n")
+    binary.chmod(0o755)
+    with pytest.raises(BMv2StartupError, match="cannot inspect"):
+        _supports_thrift(str(binary))
+    binary.unlink()
+    with pytest.raises(BMv2StartupError, match="cannot inspect"):
+        _supports_thrift(str(binary))
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_start_adapts_to_binary(tmp_path: Path, mocker: MockerFixture, enabled: bool) -> None:
+    _patch_which(mocker)
+    mocker.patch("p4net.runtime.bmv2._supports_thrift", return_value=enabled)
+    popen = _patch_popen(mocker)
+    sw = _make_switch(tmp_path, log_level="debug", device_id=42)
+    sw.start()
+    try:
+        argv = popen.call_args.args[0]
+        if enabled:
+            index = argv.index("--thrift-port")
+            assert index < argv.index("--")
+            assert argv[index + 1] == "0"
+        else:
+            assert "--thrift-port" not in argv
+    finally:
+        sw.stop()
     assert argv[argv.index("-L") + 1] == "debug"
-    assert argv[argv.index("--thrift-port") + 1] == "9095"
     assert argv[argv.index("--device-id") + 1] == "42"
     assert "--log-console" in argv
     assert "--log-flush" in argv
@@ -283,6 +319,61 @@ def test_argv_log_level_and_thrift_and_device_id(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 # start() / binary discovery / lifecycle
 # ---------------------------------------------------------------------------
+
+
+def test_cli_port_excludes_future_grpc_and_pending_cli_ports(
+    tmp_path: Path, mocker: MockerFixture
+) -> None:
+    _patch_which(mocker)
+    mocker.patch("p4net.runtime.bmv2._supports_thrift", return_value=True)
+    popen = _patch_popen(mocker)
+    # Neither the second gRPC port nor the first CLI port is listening yet.
+    sockets = [MagicMock() for _ in range(4)]
+    for sock, port in zip(sockets, [50052, 50053, 50053, 50054], strict=True):
+        sock.__enter__.return_value = sock
+        sock.getsockname.return_value = ("0.0.0.0", port)
+    mocker.patch("p4net.runtime.bmv2.socket.socket", side_effect=sockets)
+    reserved = {50051, 50052}
+    for grpc_port, cli_port in [(50051, 50053), (50052, 50054)]:
+        sw = _make_switch(tmp_path, grpc_port=grpc_port)
+        sw.start(reserved_ports=reserved)
+        try:
+            argv = popen.call_args.args[0]
+            assert argv[argv.index("--thrift-port") + 1] == str(cli_port)
+        finally:
+            sw.stop()
+    assert reserved == {50051, 50052, 50053, 50054}
+    for sock in sockets:
+        sock.__exit__.assert_called_once()
+
+
+def test_port_exhaustion_closes_reservations_before_launch(
+    tmp_path: Path, mocker: MockerFixture
+) -> None:
+    _patch_which(mocker)
+    mocker.patch("p4net.runtime.bmv2._supports_thrift", return_value=True)
+    popen = _patch_popen(mocker)
+    socket = MagicMock()
+    socket.__enter__.return_value = socket
+    socket.getsockname.return_value = ("0.0.0.0", 50052)
+    mocker.patch("p4net.runtime.bmv2.socket.socket", side_effect=[socket, OSError("no ports")])
+    sw = _make_switch(tmp_path)
+    with pytest.raises(BMv2StartupError, match="cannot allocate BMv2 CLI port"):
+        sw.start(reserved_ports={50051, 50052})
+    socket.__exit__.assert_called_once()
+    popen.assert_not_called()
+
+
+def test_no_cli_reservation_without_thrift(tmp_path: Path, mocker: MockerFixture) -> None:
+    _patch_which(mocker)
+    _patch_popen(mocker)
+    allocate = mocker.patch("p4net.runtime.bmv2._allocate_cli_port")
+    sw = _make_switch(tmp_path)
+    sw.start(reserved_ports={50051, 50052})
+    try:
+        allocate.assert_not_called()
+    finally:
+        sw.stop()
 
 
 def test_start_raises_bmv2_not_found_when_binary_missing(
@@ -368,8 +459,8 @@ def test_wait_until_ready_succeeds_with_owned_listeners(
     proc.pid = 1
     proc.poll.return_value = None
     _patch_popen(mocker, proc=proc)
-    mocker.patch.object(BMv2Switch, "_listening_inodes", return_value=({"grpc"}, {"thrift"}))
-    mocker.patch.object(BMv2Switch, "_socket_inodes", return_value={"grpc", "thrift"})
+    mocker.patch.object(BMv2Switch, "_listening_inodes", return_value={"grpc"})
+    mocker.patch.object(BMv2Switch, "_socket_inodes", return_value={"grpc"})
     diagnostics = mocker.patch.object(BMv2Switch, "_save_startup_diagnostics")
     sw = _make_switch(tmp_path)
     sw.start()
@@ -409,9 +500,8 @@ def test_wait_until_ready_raises_on_timeout(tmp_path: Path, mocker: MockerFixtur
         sw.wait_until_ready(timeout=0.1)
 
 
-@pytest.mark.parametrize("service", ["grpc", "thrift"])
 def test_timeout_diagnostics_preserve_last_partial_observation(
-    tmp_path: Path, mocker: MockerFixture, service: str
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
     switch = _start_diagnostic_switch(tmp_path, mocker)
     _mock_procfs(mocker)
@@ -420,10 +510,7 @@ def test_timeout_diagnostics_preserve_last_partial_observation(
         side_effect=[10.0, 10.0, 10.0, 10.05, 10.1, 10.2, 10.3, 10.35],
     )
     mocker.patch("p4net.runtime.bmv2.time.sleep")
-    partial = ({"socket:[3]"}, set()) if service == "grpc" else (set(), {"socket:[3]"})
-    listeners = mocker.patch.object(
-        switch, "_listening_inodes", side_effect=[(set(), set()), partial]
-    )
+    listeners = mocker.patch.object(switch, "_listening_inodes", return_value=set())
     mocker.patch.object(switch, "_socket_inodes", side_effect=[set(), {"socket:[4]", "socket:[3]"}])
     with pytest.raises(BMv2StartupError, match=r"0\.25s") as caught:
         switch.wait_until_ready(timeout=0.25)
@@ -439,8 +526,7 @@ def test_timeout_diagnostics_preserve_last_partial_observation(
     assert record["completed_polls"] == 2
     observation = record["last_observation"]
     assert observation["elapsed_seconds"] == pytest.approx(0.2)
-    assert observation["grpc_socket_inodes"] == sorted(partial[0])
-    assert observation["thrift_socket_inodes"] == sorted(partial[1])
+    assert observation["grpc_socket_inodes"] == []
     assert observation["owned_socket_inodes"] == ["socket:[3]", "socket:[4]"]
     assert record["process"]["status"] == "procfs status\n"
     assert record["threads"]["12346"]["wchan"] == "procfs task/12346/wchan\n"
@@ -483,12 +569,12 @@ def test_timeout_diagnostics_skip_procfs_after_reaping_child(
     mocker.patch("p4net.runtime.bmv2.time.sleep")
     if exit_path == "descriptor-scan":
         times = [10.0, 10.0, 10.0, 10.3, 10.35]
-        mocker.patch.object(switch, "_listening_inodes", return_value=(set(), set()))
+        mocker.patch.object(switch, "_listening_inodes", return_value=set())
         mocker.patch.object(switch, "_socket_inodes", side_effect=FileNotFoundError())
     else:
         times = [10.0, 10.0, 10.0, 10.1, 10.3, 10.35]
-        mocker.patch.object(switch, "_listening_inodes", return_value=({"grpc"}, {"thrift"}))
-        mocker.patch.object(switch, "_socket_inodes", return_value={"grpc", "thrift"})
+        mocker.patch.object(switch, "_listening_inodes", return_value={"grpc"})
+        mocker.patch.object(switch, "_socket_inodes", return_value={"grpc"})
     mocker.patch("p4net.runtime.bmv2.time.monotonic", side_effect=times)
     read = mocker.patch.object(
         Path, "read_text", side_effect=AssertionError("reaped PID must not be inspected")
@@ -515,7 +601,6 @@ def test_timeout_diagnostics_skip_procfs_after_reaping_child(
     else:
         assert record["completed_polls"] == 1
         assert record["last_observation"]["grpc_socket_inodes"] == ["grpc"]
-        assert record["last_observation"]["thrift_socket_inodes"] == ["thrift"]
 
 
 @pytest.mark.parametrize("failure", ["read", "task-list"])
@@ -573,7 +658,7 @@ def test_diagnostic_failure_preserves_timeout_without_artifact_link(
         switch.wait_until_ready(timeout=0.25)
 
     assert str(caught.value) == (
-        f"BMv2 's1' did not open its gRPC and Thrift ports within 0.25s; see {switch.log_file}"
+        f"BMv2 's1' did not open its gRPC port within 0.25s; see {switch.log_file}"
     )
     assert not list((tmp_path / "logs").glob("*.startup-*.json"))
 
@@ -629,8 +714,8 @@ def test_wait_until_ready_accepts_finite_positive_or_default_timeout(
     _patch_popen(mocker)
     switch = _make_switch(tmp_path)
     switch.start()
-    mocker.patch.object(switch, "_listening_inodes", return_value=({"grpc"}, {"thrift"}))
-    mocker.patch.object(switch, "_socket_inodes", return_value={"grpc", "thrift"})
+    mocker.patch.object(switch, "_listening_inodes", return_value={"grpc"})
+    mocker.patch.object(switch, "_socket_inodes", return_value={"grpc"})
     switch.wait_until_ready(timeout=timeout)
 
 
@@ -647,7 +732,7 @@ def test_wait_until_ready_uses_configured_startup_timeout(
     )
     mocker.patch.object(switch, "_save_startup_diagnostics", return_value=None)
     sleep = mocker.patch("p4net.runtime.bmv2.time.sleep")
-    listeners = mocker.patch.object(switch, "_listening_inodes", return_value=(set(), set()))
+    listeners = mocker.patch.object(switch, "_listening_inodes", return_value=set())
     mocker.patch.object(switch, "_socket_inodes", return_value=set())
     with pytest.raises(BMv2StartupError, match=r"0\.25s"):
         if explicit_none:
@@ -692,7 +777,7 @@ def test_wait_until_ready_reports_exit_during_descriptor_scan(
     _patch_which(mocker)
     proc = _patch_popen(mocker).return_value
     proc.poll.side_effect = [None, 7, 7, 7]
-    mocker.patch.object(BMv2Switch, "_listening_inodes", return_value=(set(), set()))
+    mocker.patch.object(BMv2Switch, "_listening_inodes", return_value=set())
     mocker.patch.object(BMv2Switch, "_socket_inodes", side_effect=FileNotFoundError())
     sw = _make_switch(tmp_path)
     sw.start()
@@ -879,8 +964,8 @@ def test_context_manager_starts_waits_and_stops(tmp_path: Path, mocker: MockerFi
     proc.pid = 1
     proc.poll.return_value = None
     _patch_popen(mocker, proc=proc)
-    mocker.patch.object(BMv2Switch, "_listening_inodes", return_value=({"grpc"}, {"thrift"}))
-    mocker.patch.object(BMv2Switch, "_socket_inodes", return_value={"grpc", "thrift"})
+    mocker.patch.object(BMv2Switch, "_listening_inodes", return_value={"grpc"})
+    mocker.patch.object(BMv2Switch, "_socket_inodes", return_value={"grpc"})
     with _make_switch(tmp_path) as sw:
         assert isinstance(sw, BMv2Switch)
         assert sw.pid == 1
@@ -893,8 +978,8 @@ def test_context_manager_stops_on_body_exception(tmp_path: Path, mocker: MockerF
     proc.pid = 1
     proc.poll.return_value = None
     _patch_popen(mocker, proc=proc)
-    mocker.patch.object(BMv2Switch, "_listening_inodes", return_value=({"grpc"}, {"thrift"}))
-    mocker.patch.object(BMv2Switch, "_socket_inodes", return_value={"grpc", "thrift"})
+    mocker.patch.object(BMv2Switch, "_listening_inodes", return_value={"grpc"})
+    mocker.patch.object(BMv2Switch, "_socket_inodes", return_value={"grpc"})
     with pytest.raises(ValueError, match="from body"), _make_switch(tmp_path):
         raise ValueError("from body")
     proc.terminate.assert_called_once()

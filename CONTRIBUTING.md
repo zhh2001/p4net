@@ -42,8 +42,12 @@ python -m pytest
 The default test run leaves out tests that require root privileges, p4c, or
 BMv2. Install the [external tools](https://zhh2001.github.io/p4net/getting-started/installation/#required-external-tools)
 with [P4Runtime register support](https://zhh2001.github.io/p4net/getting-started/installation/#register-access).
-The multi-hop INT queue depth test also uses `simple_switch_CLI` to set the
-BMv2 queue rate. Run pytest with all three options to include these tests.
+Run pytest with all three options to include these tests. For full coverage,
+use a Thrift-enabled BMv2 build with `simple_switch_CLI` on `PATH`.
+The three single-hop and multi-hop INT queue depth cases use this tool to
+set the queue rate and skip when either requirement is missing. The CLI
+test checks the error message on builds without Thrift and skips live
+inspection if the listener exists but the tool is missing.
 
 ```sh
 sudo env "PATH=$PATH" "$(command -v python)" -m pytest \

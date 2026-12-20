@@ -19,6 +19,7 @@ import io
 import json
 import re
 import selectors
+import shutil
 import socket
 import struct
 import subprocess
@@ -193,14 +194,13 @@ def test_two_switches_each_insert_their_own_shim(compiled: dict[str, Path], tmp_
     h2 = f"h{suffix}b"
     s1 = f"s{suffix}1"
     s2 = f"s{suffix}2"
-    grpc1, thrift1 = _two_free_ports()
-    grpc2, thrift2 = _two_free_ports()
+    grpc1, grpc2 = _two_free_ports()
 
     topo = Topology()
     topo.add_host(h1, ip="10.0.0.1/24", mac="00:00:00:00:00:01")
     topo.add_host(h2, ip="10.0.0.2/24", mac="00:00:00:00:00:02")
-    topo.add_switch(s1, p4_src=_MULTI_HOP_P4, grpc_port=grpc1, thrift_port=thrift1)
-    topo.add_switch(s2, p4_src=_MULTI_HOP_P4, grpc_port=grpc2, thrift_port=thrift2)
+    topo.add_switch(s1, p4_src=_MULTI_HOP_P4, grpc_port=grpc1)
+    topo.add_switch(s2, p4_src=_MULTI_HOP_P4, grpc_port=grpc2)
     topo.add_link(h1, s1, port_b=1)
     topo.add_link(s1, s2, port_a=2, port_b=1)
     topo.add_link(s2, h2, port_a=2)
@@ -373,13 +373,12 @@ def test_env_var_overrides_coordination_path(
     h2 = f"h{suffix}b"
     s1 = f"s{suffix}1"
     s2 = f"s{suffix}2"
-    grpc1, thrift1 = _two_free_ports()
-    grpc2, thrift2 = _two_free_ports()
+    grpc1, grpc2 = _two_free_ports()
     topo = Topology()
     topo.add_host(h1, ip="10.0.0.1/24", mac="00:00:00:00:00:01")
     topo.add_host(h2, ip="10.0.0.2/24", mac="00:00:00:00:00:02")
-    topo.add_switch(s1, p4_src=_MULTI_HOP_P4, grpc_port=grpc1, thrift_port=thrift1)
-    topo.add_switch(s2, p4_src=_MULTI_HOP_P4, grpc_port=grpc2, thrift_port=thrift2)
+    topo.add_switch(s1, p4_src=_MULTI_HOP_P4, grpc_port=grpc1)
+    topo.add_switch(s2, p4_src=_MULTI_HOP_P4, grpc_port=grpc2)
     topo.add_link(h1, s1, port_b=1)
     topo.add_link(s1, s2, port_a=2, port_b=1)
     topo.add_link(s2, h2, port_a=2)
@@ -461,13 +460,16 @@ def test_int_reports_queue_depth_from_each_hop(
 
         switch = net.switch(switches[queued_hop])
         # BMv2 exposes its egress queue rate through the target-specific CLI.
+        port = switch.bmv2.thrift_port
+        if port is None or shutil.which("simple_switch_CLI") is None:
+            pytest.skip("Setting the BMv2 queue rate requires Thrift and simple_switch_CLI")
         queue_config = subprocess.run(
             [
                 "simple_switch_CLI",
                 "--thrift-ip",
                 "127.0.0.1",
                 "--thrift-port",
-                str(switch.bmv2.thrift_port),
+                str(port),
             ],
             input="set_queue_rate 20 2\n",
             text=True,

@@ -77,10 +77,9 @@ def test_async_concurrent_example_connects_all_hosts(tmp_path: Path) -> None:
     data = example["topology"].to_dict()
     with ExitStack() as ports:
         for switch in data["switches"].values():
-            for field in ("grpc_port", "thrift_port"):
-                listener = ports.enter_context(socket.socket())
-                listener.bind(("127.0.0.1", 0))
-                switch[field] = listener.getsockname()[1]
+            listener = ports.enter_context(socket.socket())
+            listener.bind(("127.0.0.1", 0))
+            switch["grpc_port"] = listener.getsockname()[1]
 
     with Network(
         Topology.from_dict(data),
@@ -104,7 +103,7 @@ async def test_basic_lifecycle(tmp_path: Path, entry: str) -> None:
     h = f"h{suffix}"
     topo = Topology()
     topo.add_host(h, ip="10.0.0.1/24")
-    topo.add_switch(s, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port())
+    topo.add_switch(s, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(h, s, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     if entry == "astart":
@@ -139,7 +138,7 @@ async def test_cancelled_async_disconnect_preserves_channel_close_failure(
     switch, host = f"s{suffix}", f"h{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port())
+    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     await net.astart()
@@ -206,9 +205,7 @@ async def test_cancelled_astart_cleans_up_real_switch_and_links(
     switch, host = f"s{suffix}", f"h{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(
-        switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port()
-    )
+    topo.add_switch(switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     loop = asyncio.get_running_loop()
@@ -259,7 +256,7 @@ async def test_cancelled_astart_preserves_a_shutdown_error(
     switch, host = f"s{suffix}", f"h{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port())
+    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     loop = asyncio.get_running_loop()
@@ -341,9 +338,7 @@ async def test_network_stop_closes_async_connection(
     host = f"h{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(
-        switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port()
-    )
+    topo.add_switch(switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     await asyncio.to_thread(net.start)
@@ -404,7 +399,7 @@ async def test_shutdown_continues_after_async_client_retirement_fails(
     topo = Topology()
     topo.add_host(hostname, ip="10.0.0.1/24")
     for name in (switch, peer):
-        topo.add_switch(name, _SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port())
+        topo.add_switch(name, _SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(hostname, switch, port_b=1)
     topo.add_link(switch, peer, port_a=2, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
@@ -479,9 +474,7 @@ async def test_network_shutdown_reports_and_retries_channel_close_failure(
     switch, host = f"s{suffix}", f"h{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(
-        switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port()
-    )
+    topo.add_switch(switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     await net.astart()
@@ -577,7 +570,7 @@ async def test_network_shutdown_reports_and_retries_async_disconnect_errors(
     switch, host = f"s{suffix}", f"h{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port())
+    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     await net.astart()
@@ -662,7 +655,7 @@ async def test_network_shutdown_handles_cancelled_async_disconnect(
     switch, host = f"s{suffix}", f"h{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port())
+    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     await net.astart()
@@ -761,9 +754,7 @@ def test_stop_retains_async_client_while_its_loop_is_paused(
     switch, host = f"s{suffix}", f"h{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(
-        switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port()
-    )
+    topo.add_switch(switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     net.start()
@@ -809,9 +800,7 @@ async def test_network_stop_timeout_blocks_restart_until_async_close_finishes(
     switch, host = f"s{suffix}", f"h{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(
-        switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port()
-    )
+    topo.add_switch(switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     await net.astart()
@@ -903,9 +892,7 @@ async def test_network_astop_shares_timeout_across_async_channels(
     for index, switch in enumerate(switch_names, start=1):
         host = f"h{index}{suffix}"
         topo.add_host(host, ip=f"10.0.0.{index}/24")
-        topo.add_switch(
-            switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port()
-        )
+        topo.add_switch(switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port())
         topo.add_link(host, switch, port_b=1)
 
     net = Network(topo, log_dir=tmp_path / "logs")
@@ -965,9 +952,7 @@ async def test_network_astop_during_async_connect(tmp_path: Path, mocker: Mocker
     host = f"h{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(
-        switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port()
-    )
+    topo.add_switch(switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     await asyncio.to_thread(net.start)
@@ -1007,9 +992,7 @@ async def test_network_shutdown_refuses_connect_on_retained_client(
     switch, host = f"s{suffix}", f"h{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(
-        switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port()
-    )
+    topo.add_switch(switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     await net.astart()
@@ -1059,9 +1042,7 @@ async def test_stream_end_clears_state_and_allows_reconnect(tmp_path: Path) -> N
     host = f"h{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(
-        switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port()
-    )
+    topo.add_switch(switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     await asyncio.to_thread(net.start)
@@ -1072,7 +1053,6 @@ async def test_stream_end_clears_state_and_allows_reconnect(tmp_path: Path) -> N
         f"{switch}-replacement",
         device_id=client.device_id,
         grpc_port=client.grpc_address[1],
-        thrift_port=sw.bmv2.thrift_port,
         bmv2_json=sw.compile_result.bmv2_json,
         port_to_iface={},
         log_dir=tmp_path / "restart-logs",
@@ -1133,9 +1113,7 @@ async def test_cancelled_connect_releases_resources_and_can_retry(
     host = f"h{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(
-        switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port()
-    )
+    topo.add_switch(switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     await asyncio.to_thread(net.start)
@@ -1199,7 +1177,7 @@ async def test_concurrent_reads_across_switches(tmp_path: Path) -> None:
     topo = Topology()
     topo.add_host(f"h{suffix}", ip="10.0.0.1/24")
     for n in names:
-        topo.add_switch(n, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port())
+        topo.add_switch(n, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(f"h{suffix}", names[0], port_b=1)
 
     net = Network(topo, log_dir=tmp_path / "logs")
@@ -1260,7 +1238,7 @@ async def register_switch(tmp_path: Path) -> AsyncIterator[RunningSwitch]:
     h = f"h{suffix}"
     topo = Topology()
     topo.add_host(h, ip="10.0.0.1/24")
-    topo.add_switch(s, p4_src=_REGISTER_DEMO, grpc_port=_free_port(), thrift_port=_free_port())
+    topo.add_switch(s, p4_src=_REGISTER_DEMO, grpc_port=_free_port())
     topo.add_link(h, s, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     await net.astart()
@@ -1332,7 +1310,7 @@ async def test_disconnect_during_streaming(tmp_path: Path) -> None:
     h = f"h{suffix}"
     topo = Topology()
     topo.add_host(h, ip="10.0.0.1/24")
-    topo.add_switch(s, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port())
+    topo.add_switch(s, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(h, s, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     await asyncio.to_thread(net.start)
@@ -1363,7 +1341,7 @@ async def test_mastership_secondary_rejects_writes(tmp_path: Path) -> None:
     h = f"h{suffix}"
     topo = Topology()
     topo.add_host(h, ip="10.0.0.1/24")
-    topo.add_switch(s, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port())
+    topo.add_switch(s, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(h, s, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     await asyncio.to_thread(net.start)
@@ -1397,9 +1375,7 @@ async def test_push_pipeline_without_primary_preserves_index_and_can_retry(tmp_p
     host = f"h{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(
-        switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port()
-    )
+    topo.add_switch(switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     await asyncio.to_thread(net.start)
@@ -1458,7 +1434,6 @@ async def test_unconfigured_pipeline_does_not_imply_lost_primary(
         f"s{_suffix()}",
         device_id=0,
         grpc_port=_free_port(),
-        thrift_port=_free_port(),
         bmv2_json=compiled.bmv2_json,
         port_to_iface={},
         log_dir=tmp_path / "logs",
@@ -1520,9 +1495,7 @@ async def test_table_write_decodes_batch_errors_and_remains_usable(
     switch, host = f"s{suffix}", f"h{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(
-        switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port()
-    )
+    topo.add_switch(switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     await asyncio.to_thread(net.start)
@@ -1567,9 +1540,7 @@ async def test_primary_state_tracks_competing_clients(tmp_path: Path) -> None:
     host = f"h{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(
-        switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port()
-    )
+    topo.add_switch(switch, p4_src=_SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     await asyncio.to_thread(net.start)

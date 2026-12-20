@@ -7,7 +7,7 @@ when it is None. This argument and the BMv2 options appear before `--`.
 The gRPC and CPU-port options follow the separator.
 
 `Network` creates the links before starting the switches. It waits for
-each BMv2 process to own its gRPC and Thrift listeners. In managed mode,
+each BMv2 process to own its gRPC listener. In managed mode,
 it then connects the P4Runtime clients and installs the pipelines.
 """
 
@@ -21,6 +21,7 @@ import socket
 import subprocess
 import time
 from collections.abc import Mapping
+from contextlib import ExitStack
 from ipaddress import IPv4Address, IPv6Address, ip_address
 from pathlib import Path
 from types import TracebackType
@@ -51,6 +52,35 @@ def _validate_timeout(value: float, name: str) -> None:
         raise ValueError(f"{name} must be a finite positive number")
 
 
+def _supports_thrift(binary: str) -> bool:
+    """Check the actual launch command, which may be a toolchain wrapper."""
+    try:
+        result = subprocess.run(
+            [binary, "--help"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            timeout=5,
+            check=True,
+            start_new_session=True,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise BMv2StartupError(f"cannot inspect {binary!r} --help: {exc}") from exc
+    return b"--thrift-port" in result.stdout.split()
+
+
+def _allocate_cli_port(reserved_ports: set[int]) -> int:
+    """Exclude all planned gRPC ports and even CLI servers still starting up."""
+    with ExitStack() as held:
+        while True:
+            # Keep rejected ports bound so the kernel cannot offer them again.
+            sock = held.enter_context(socket.socket())
+            sock.bind(("0.0.0.0", 0))
+            port = int(sock.getsockname()[1])
+            if port not in reserved_ports:
+                reserved_ports.add(port)
+                return port
+
+
 def _listener_matches(
     host: str, addresses: set[IPv4Address | IPv6Address], *, ipv6_only: bool
 ) -> bool:
@@ -77,7 +107,6 @@ class BMv2Switch:
         *,
         device_id: int,
         grpc_port: int,
-        thrift_port: int,
         bmv2_json: Path | None,
         port_to_iface: Mapping[int, str],
         log_dir: Path,
@@ -98,7 +127,7 @@ class BMv2Switch:
         self._name = name
         self._device_id = device_id
         self._grpc_port = grpc_port
-        self._thrift_port = thrift_port
+        self._thrift_enabled = False
         self._bmv2_json = Path(bmv2_json) if bmv2_json is not None else None
         self._port_to_iface: dict[int, str] = dict(port_to_iface)
         self._log_dir = Path(log_dir)
@@ -142,9 +171,35 @@ class BMv2Switch:
         return self._device_id
 
     @property
-    def thrift_port(self) -> int:
-        """Thrift bind port for ``simple_switch_CLI``."""
-        return self._thrift_port
+    def thrift_port(self) -> int | None:
+        """Current port for the optional BMv2 CLI, or `None` if unavailable.
+
+        Thrift-enabled builds bind a single wildcard listener on a port
+        assigned by the kernel. Only report a listener owned by this child.
+        """
+        if not self._thrift_enabled or not self.is_running():
+            return None
+        try:
+            owned = self._socket_inodes()
+            # BMv2's CLI server listens on INADDR_ANY. The namespace table
+            # also includes other processes, so match the child's descriptors.
+            ports = set()
+            with Path(f"/proc/{self.pid}/net/tcp").open() as table:
+                for line in table:
+                    fields = line.split()
+                    if (
+                        len(fields) < 10
+                        or fields[3] != "0A"
+                        or f"socket:[{fields[9]}]" not in owned
+                    ):
+                        continue
+                    host, port = fields[1].split(":")
+                    if host == "00000000" and int(port, 16) != self._grpc_port:
+                        ports.add(int(port, 16))
+        except OSError as exc:
+            logger.debug("Cannot inspect BMv2 %r CLI port: %s", self._name, exc)
+            return None
+        return ports.pop() if len(ports) == 1 and self.is_running() else None
 
     @property
     def grpc_port(self) -> int:
@@ -167,7 +222,7 @@ class BMv2Switch:
 
     # Argv construction --------------------------------------------------
 
-    def _build_argv(self) -> list[str]:
+    def _build_argv(self, *, cli_port: int = 0) -> list[str]:
         argv: list[str] = [
             self._binary,
             "--device-id",
@@ -175,9 +230,10 @@ class BMv2Switch:
         ]
         for port in sorted(self._port_to_iface):
             argv += ["-i", f"{port}@{self._port_to_iface[port]}"]
+        if self._thrift_enabled:
+            # Omitting this flag on a Thrift build would bind every switch to 9090.
+            argv += ["--thrift-port", str(cli_port)]
         argv += [
-            "--thrift-port",
-            str(self._thrift_port),
             "--log-console",
             "--log-flush",
             "-L",
@@ -196,8 +252,12 @@ class BMv2Switch:
 
     # Lifecycle ----------------------------------------------------------
 
-    def start(self) -> None:
-        """Spawn the simple_switch_grpc process. Non-blocking."""
+    def start(self, *, reserved_ports: set[int] | None = None) -> None:
+        """Launch BMv2 without waiting for gRPC readiness.
+
+        When starting several switches, share a set of their gRPC ports.
+        Each optional CLI port selected at launch is added to this set.
+        """
         if self._started:
             raise BMv2StartupError(f"BMv2 {self._name!r} already started (pid={self.pid})")
         binary_path = shutil.which(self._binary)
@@ -208,7 +268,17 @@ class BMv2Switch:
         if self._pcap_dir is not None:
             self._pcap_dir.mkdir(parents=True, exist_ok=True)
 
-        argv = self._build_argv()
+        self._thrift_enabled = _supports_thrift(binary_path)
+        cli_port = 0
+        if self._thrift_enabled and reserved_ports is not None:
+            # BMv2 can bind its CLI socket after gRPC is ready. Select a port
+            # outside the network's planned ports before launching the child.
+            reserved_ports.add(self._grpc_port)
+            try:
+                cli_port = _allocate_cli_port(reserved_ports)
+            except OSError as exc:
+                raise BMv2StartupError(f"cannot allocate BMv2 CLI port: {exc}") from exc
+        argv = self._build_argv(cli_port=cli_port)
         # Replace argv[0] with the absolute path so PATH lookups don't
         # surprise us at exec time.
         argv[0] = binary_path
@@ -238,7 +308,7 @@ class BMv2Switch:
         logger.debug("BMv2 %r started (pid=%d, log=%s)", self._name, self._proc.pid, log_path)
 
     def wait_until_ready(self, *, timeout: float | None = None) -> None:
-        """Wait until this process owns its gRPC and Thrift listeners, or fail.
+        """Wait until this process owns its gRPC listener, or fail.
 
         A listener owned by another process, including a shared gRPC port,
         raises ``BMv2StartupError``. The caller remains responsible for stopping
@@ -274,7 +344,7 @@ class BMv2Switch:
                     f"(returncode={rc}); see {self.log_file}"
                 )
             try:
-                grpc_inodes, thrift_inodes = self._listening_inodes(addresses)
+                grpc_inodes = self._listening_inodes(addresses)
                 # Read descriptors after the listener snapshot so a newly opened
                 # socket is not mistaken for a socket owned by another process.
                 owned_inodes = self._socket_inodes()
@@ -288,25 +358,20 @@ class BMv2Switch:
             last_observation = {
                 "elapsed_seconds": time.monotonic() - start_time,
                 "grpc_socket_inodes": sorted(grpc_inodes),
-                "thrift_socket_inodes": sorted(thrift_inodes),
                 "owned_socket_inodes": sorted(owned_inodes),
             }
-            for service, port, inodes in (
-                ("gRPC", self._grpc_port, grpc_inodes),
-                ("Thrift", self._thrift_port, thrift_inodes),
-            ):
-                if inodes - owned_inodes:
-                    raise BMv2StartupError(
-                        f"BMv2 {self._name!r} {service} port {port} is already in use "
-                        f"by another process; see {self.log_file}"
-                    )
-            if grpc_inodes and thrift_inodes and self.is_running():
+            if grpc_inodes - owned_inodes:
+                raise BMv2StartupError(
+                    f"BMv2 {self._name!r} gRPC port {self._grpc_port} is already in use "
+                    f"by another process; see {self.log_file}"
+                )
+            if grpc_inodes and self.is_running():
                 elapsed = time.monotonic() - start_time
                 logger.debug("BMv2 %r became ready after %.3fs", self._name, elapsed)
                 return
             time.sleep(_READY_POLL_INTERVAL)
         message = (
-            f"BMv2 {self._name!r} did not open its gRPC and Thrift ports within "
+            f"BMv2 {self._name!r} did not open its gRPC port within "
             f"{effective_timeout}s; see {self.log_file}"
         )
         diagnostic = self._save_startup_diagnostics(
@@ -381,11 +446,8 @@ class BMv2Switch:
             logger.debug("Cannot save BMv2 %r startup diagnostics", self._name, exc_info=True)
             return None
 
-    def _listening_inodes(
-        self, addresses: set[IPv4Address | IPv6Address]
-    ) -> tuple[set[str], set[str]]:
+    def _listening_inodes(self, addresses: set[IPv4Address | IPv6Address]) -> set[str]:
         grpc_inodes: set[str] = set()
-        thrift_inodes: set[str] = set()
         with DiagSocket() as diag:
             diag.bind()
             families = [socket.AF_INET]
@@ -393,18 +455,13 @@ class BMv2Switch:
                 families.append(socket.AF_INET6)
             for family in families:
                 for listener in diag.get_sock_stats(family=family, states=1 << SS_LISTEN):
-                    port = listener["idiag_sport"]
-                    inode = f"socket:[{listener['idiag_inode']}]"
-                    if port == self._grpc_port and _listener_matches(
+                    if listener["idiag_sport"] == self._grpc_port and _listener_matches(
                         listener["idiag_src"],
                         addresses,
                         ipv6_only=bool(listener.get_attr("INET_DIAG_SKV6ONLY")),
                     ):
-                        grpc_inodes.add(inode)
-                    # BMv2's Thrift server binds a wildcard address.
-                    if port == self._thrift_port:
-                        thrift_inodes.add(inode)
-        return grpc_inodes, thrift_inodes
+                        grpc_inodes.add(f"socket:[{listener['idiag_inode']}]")
+        return grpc_inodes
 
     def _socket_inodes(self) -> set[str]:
         inodes: set[str] = set()

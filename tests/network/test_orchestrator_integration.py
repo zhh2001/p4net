@@ -185,7 +185,7 @@ def test_external_controller_installs_pipeline_and_forwards(tmp_path: Path) -> N
     topology = Topology()
     topology.add_host(h1, ip="10.0.0.1/24", mac=mac1)
     topology.add_host(h2, ip="10.0.0.2/24", mac=mac2)
-    topology.add_switch(s1, device_id=1, grpc_port=_free_port(), thrift_port=_free_port())
+    topology.add_switch(s1, device_id=1, grpc_port=_free_port())
     topology.add_link(h1, s1, port_b=1)
     topology.add_link(h2, s1, port_b=2)
     artifacts = P4Compiler(cache_dir=tmp_path / "cache").compile(_TWO_PORT_SWAP)
@@ -220,14 +220,12 @@ def test_default_action_controls_table_misses(tmp_path: Path) -> None:
     topology = Topology()
     topology.add_host(h1, ip="10.0.0.1/24", mac=mac1)
     topology.add_host(h2, ip="10.0.0.2/24", mac=mac2)
-    with socket.socket() as grpc_socket, socket.socket() as thrift_socket:
+    with socket.socket() as grpc_socket:
         grpc_socket.bind(("127.0.0.1", 0))
-        thrift_socket.bind(("127.0.0.1", 0))
         topology.add_switch(
             s1,
             _SIMPLE_ROUTING,
             grpc_port=grpc_socket.getsockname()[1],
-            thrift_port=thrift_socket.getsockname()[1],
         )
     topology.add_link(h1, s1, port_b=1)
     topology.add_link(h2, s1, port_b=2)
@@ -289,7 +287,7 @@ async def test_startup_rollback_continues_after_sync_client_retirement_fails(
     switch, host = f"s{suffix}", f"h{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port())
+    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     origin = OSError("pipeline verification failed")
@@ -347,7 +345,7 @@ def test_network_shutdown_reports_and_retries_sync_channel_close_failure(
     switch, host = f"s{suffix}", f"h{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port())
+    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     net.start()
@@ -418,7 +416,7 @@ def test_network_shutdown_handles_unexpected_sync_disconnect_errors(
     switch, host = f"s{suffix}", f"h{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port())
+    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     net.start()
@@ -482,7 +480,7 @@ def test_shutdown_refuses_connect_on_retained_sync_client(
     host, switch = f"h{suffix}", f"s{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port())
+    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     compiler = P4Compiler(cache_dir=tmp_path / "compiler")
     net = Network(topo, compiler=compiler, log_dir=tmp_path / "logs")
@@ -537,7 +535,6 @@ def test_two_hosts_one_switch_with_table_programming(tmp_path: Path) -> None:
         s1,
         p4_src=_SIMPLE_ROUTING,
         grpc_port=_free_port(),
-        thrift_port=_free_port(),
     )
     topo.add_link(h1, s1, port_b=1)
     topo.add_link(h2, s1, port_b=2)
@@ -578,14 +575,12 @@ def test_fractional_ping_timeout_preserves_probe_count(tmp_path: Path, ipv6: boo
     topo = Topology()
     topo.add_host(h1, ip="10.0.0.1/24", ip6="fd00::1/64", mac="00:00:00:00:00:01")
     topo.add_host(h2, ip="10.0.0.2/24", ip6="fd00::2/64", mac="00:00:00:00:00:02")
-    with socket.socket() as grpc, socket.socket() as thrift:
+    with socket.socket() as grpc:
         grpc.bind(("127.0.0.1", 0))
-        thrift.bind(("127.0.0.1", 0))
         topo.add_switch(
             s1,
             _TWO_PORT_SWAP,
             grpc_port=grpc.getsockname()[1],
-            thrift_port=thrift.getsockname()[1],
         )
     topo.add_link(h1, s1, port_b=1)
     topo.add_link(h2, s1, port_b=2)
@@ -625,12 +620,11 @@ def test_per_switch_packet_capture(tmp_path: Path, capture_enabled: bool) -> Non
     topo = Topology()
     topo.add_host(h1, ip="10.0.0.1/24")
     topo.add_host(h2, ip="10.0.0.2/24")
-    topo.add_switch(s1, p4_src=_TWO_PORT_SWAP, grpc_port=_free_port(), thrift_port=_free_port())
+    topo.add_switch(s1, p4_src=_TWO_PORT_SWAP, grpc_port=_free_port())
     topo.add_switch(
         s2,
         p4_src=_TWO_PORT_SWAP,
         grpc_port=_free_port(),
-        thrift_port=_free_port(),
         pcap_enabled=False,
     )
     topo.add_link(h1, s1, port_b=1)
@@ -681,7 +675,6 @@ def test_link_impairment_drops_all_traffic(tmp_path: Path) -> None:
         s1,
         p4_src=_SIMPLE_ROUTING,
         grpc_port=_free_port(),
-        thrift_port=_free_port(),
     )
     topo.add_link(h1, s1, port_b=1, loss_pct=100.0)
     topo.add_link(h2, s1, port_b=2)
@@ -718,7 +711,6 @@ def test_stop_after_external_bmv2_kill(tmp_path: Path) -> None:
         s1,
         p4_src=_SIMPLE_ROUTING,
         grpc_port=_free_port(),
-        thrift_port=_free_port(),
     )
     topo.add_link(h1, s1, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
@@ -747,7 +739,7 @@ def test_network_reports_and_retries_xterm_cleanup_failure(
     hostname, switch = f"h{suffix}", f"s{suffix}"
     topo = Topology()
     topo.add_host(hostname, ip="10.0.0.1/24")
-    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port())
+    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(hostname, switch, port_b=1)
 
     with Network(topo, log_dir=tmp_path / "logs") as net:
@@ -795,7 +787,7 @@ def test_network_reports_and_retries_host_command_cleanup_failure(
     hostname, switch = f"h{suffix}", f"s{suffix}"
     topo = Topology()
     topo.add_host(hostname, ip="10.0.0.1/24")
-    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port())
+    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(hostname, switch, port_b=1)
 
     with Network(topo, log_dir=tmp_path / "logs") as net, ExitStack() as cleanup:
@@ -851,7 +843,7 @@ def test_network_reports_and_retries_namespace_destroy_failure(
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
     topo.add_host(other_host, ip="10.0.0.2/24")
-    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port())
+    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     topo.add_link(other_host, switch, port_b=2)
     net = Network(topo, log_dir=tmp_path / "logs")
@@ -907,13 +899,11 @@ def test_network_reports_and_retries_veth_destroy_failure(
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
     topo.add_host(other_host, ip="10.0.0.2/24")
-    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port())
+    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     topo.add_link(other_host, switch, port_b=2)
     if not host_link:
-        topo.add_switch(
-            other_switch, _SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port()
-        )
+        topo.add_switch(other_switch, _SIMPLE_ROUTING, grpc_port=_free_port())
         topo.add_link(switch, other_switch, port_a=3, port_b=1)
 
     net = Network(topo, log_dir=tmp_path / "logs")
@@ -963,7 +953,7 @@ def test_network_reports_and_retries_bmv2_stop_failure(
     host, switch = f"h{suffix}", f"s{suffix}"
     topo = Topology()
     topo.add_host(host, ip="10.0.0.1/24")
-    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port(), thrift_port=_free_port())
+    topo.add_switch(switch, _SIMPLE_ROUTING, grpc_port=_free_port())
     topo.add_link(host, switch, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     net.start()
@@ -1022,13 +1012,11 @@ def test_multi_switch_chain_with_two_port_swap(tmp_path: Path) -> None:
         s1,
         p4_src=_TWO_PORT_SWAP,
         grpc_port=_free_port(),
-        thrift_port=_free_port(),
     )
     topo.add_switch(
         s2,
         p4_src=_TWO_PORT_SWAP,
         grpc_port=_free_port(),
-        thrift_port=_free_port(),
     )
     # h1<->s1.port1, s1.port2<->s2.port1, s2.port2<->h2
     topo.add_link(h1, s1, port_b=1)
@@ -1079,7 +1067,6 @@ def test_pingall_three_hosts(tmp_path: Path) -> None:
         s1,
         p4_src=_SIMPLE_ROUTING,
         grpc_port=_free_port(),
-        thrift_port=_free_port(),
     )
     for i, name in enumerate(names, start=1):
         topo.add_link(name, s1, port_b=i)
@@ -1123,7 +1110,6 @@ def test_context_manager_cleans_up_on_exception(tmp_path: Path) -> None:
         s1,
         p4_src=_SIMPLE_ROUTING,
         grpc_port=_free_port(),
-        thrift_port=_free_port(),
     )
     topo.add_link(h1, s1, port_b=1)
     topo.add_link(h2, s1, port_b=2)
@@ -1153,16 +1139,13 @@ def test_context_manager_cleans_up_on_exception(tmp_path: Path) -> None:
     assert iface_after - iface_before == set()
 
 
-@pytest.mark.parametrize("service", ["gRPC", "Thrift"])
-def test_port_collision_rolls_back_without_changing_original_network(
-    tmp_path: Path, service: str
-) -> None:
+def test_port_collision_rolls_back_without_changing_original_network(tmp_path: Path) -> None:
     suffix = _suffix()
     h1, h2, s1, s2 = f"h{suffix}a", f"h{suffix}b", f"s{suffix}a", f"s{suffix}b"
-    grpc_port, thrift_port = _free_port(), _free_port()
+    grpc_port = _free_port()
     original = Topology()
     original.add_host(h1, ip="10.0.0.1/24")
-    original.add_switch(s1, p4_src=_SIMPLE_ROUTING, grpc_port=grpc_port, thrift_port=thrift_port)
+    original.add_switch(s1, p4_src=_SIMPLE_ROUTING, grpc_port=grpc_port)
     original.add_link(h1, s1)
     compiler = P4Compiler(cache_dir=tmp_path / "compiler-cache")
     with Network(original, compiler=compiler, log_dir=tmp_path / "original") as net:
@@ -1181,13 +1164,12 @@ def test_port_collision_rolls_back_without_changing_original_network(
         conflicting.add_switch(
             s2,
             p4_src=_SIMPLE_ROUTING,
-            grpc_port=grpc_port if service == "gRPC" else _free_port(),
-            thrift_port=thrift_port if service == "Thrift" else _free_port(),
+            grpc_port=grpc_port,
         )
         conflicting.add_link(h2, s2)
         failed = Network(conflicting, compiler=compiler, log_dir=tmp_path / "conflicting")
         try:
-            with pytest.raises(BMv2StartupError, match=f"{service}.*another process|returncode"):
+            with pytest.raises(BMv2StartupError, match=r"gRPC.*another process|returncode"):
                 failed.start()
             assert not failed.is_running
             assert not failed.hosts and not failed.switches

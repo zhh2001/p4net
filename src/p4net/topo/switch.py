@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import KW_ONLY, dataclass
 from pathlib import Path
 
 from p4net.topo.exceptions import TopologyError
@@ -29,7 +29,7 @@ class P4Switch:
     arch: str = "v1model"
     device_id: int | None = None
     grpc_port: int | None = None
-    thrift_port: int | None = None
+    _: KW_ONLY
     cpu_port: int | None = None
     log_level: str = "info"
     pcap_enabled: bool = True
@@ -49,7 +49,6 @@ class P4Switch:
         for field_name, value in (
             ("device_id", self.device_id),
             ("grpc_port", self.grpc_port),
-            ("thrift_port", self.thrift_port),
             ("cpu_port", self.cpu_port),
         ):
             if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
@@ -59,10 +58,6 @@ class P4Switch:
         if self.grpc_port is not None and not _PORT_MIN <= self.grpc_port <= _PORT_MAX:
             raise TopologyError(
                 f"grpc_port {self.grpc_port} out of range [{_PORT_MIN}, {_PORT_MAX}]"
-            )
-        if self.thrift_port is not None and not _PORT_MIN <= self.thrift_port <= _PORT_MAX:
-            raise TopologyError(
-                f"thrift_port {self.thrift_port} out of range [{_PORT_MIN}, {_PORT_MAX}]"
             )
         if self.cpu_port is not None and not _CPU_PORT_MIN <= self.cpu_port <= _CPU_PORT_MAX:
             raise TopologyError(

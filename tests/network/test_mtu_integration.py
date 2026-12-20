@@ -33,14 +33,11 @@ def _topology(layout: str) -> tuple[Topology, str, str]:
     with ExitStack() as stack:
         for switch in switches:
             grpc = stack.enter_context(socket.socket())
-            thrift = stack.enter_context(socket.socket())
             grpc.bind(("127.0.0.1", 0))
-            thrift.bind(("127.0.0.1", 0))
             topo.add_switch(
                 switch,
                 _SOURCE,
                 grpc_port=grpc.getsockname()[1],
-                thrift_port=thrift.getsockname()[1],
             )
     if not switches:
         topo.add_link(first, second)

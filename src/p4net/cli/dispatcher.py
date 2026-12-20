@@ -57,7 +57,7 @@ _TOPIC_HELP: dict[str, tuple[str, str]] = {
     "quit": ("Exit the shell.", "quit"),
     "status": ("Print network status (running, counts, log dir).", "status"),
     "hosts": ("List hosts and their primary IPs / interfaces.", "hosts"),
-    "switches": ("List switches and their gRPC addresses / pids.", "switches"),
+    "switches": ("List switches, gRPC addresses, CLI ports and PIDs.", "switches"),
     "pingall": (
         "Check IPv4 host pairs and show a result matrix with progress.",
         "pingall [count] [timeout]",
@@ -93,6 +93,10 @@ _TOPIC_HELP: dict[str, tuple[str, str]] = {
     "<switch> log": (
         "Print the absolute path of the switch's BMv2 log file.",
         "<switch> log",
+    ),
+    "<switch> cli": (
+        "Open simple_switch_CLI on the switch's optional Thrift port.",
+        "<switch> cli",
     ),
     "<switch> table list": (
         "List the switch's tables and their match-key types.",
@@ -198,6 +202,7 @@ class CommandDispatcher:
         }
         self._switch_handlers: dict[str, SwitchHandler] = {
             "log": self._cmd_switch_log,
+            "cli": self._cmd_switch_cli,
             "table": self._cmd_switch_table,
             "counter": self._cmd_switch_counter,
             "mcast": self._cmd_switch_mcast,
@@ -255,7 +260,7 @@ class CommandDispatcher:
     def switch_command_names(self) -> list[str]:
         """Switch commands available in the current control-plane mode."""
         if self._network.external_controller:
-            return ["log"]
+            return ["log", "cli"]
         return list(self._switch_handlers)
 
     @property
@@ -298,7 +303,7 @@ class CommandDispatcher:
         return {
             topic: info
             for topic, info in self._help_topics.items()
-            if not topic.startswith("<switch> ") or topic == "<switch> log"
+            if not topic.startswith("<switch> ") or topic in ("<switch> log", "<switch> cli")
         }
 
     def _help_overview(self) -> str:
@@ -390,7 +395,7 @@ class CommandDispatcher:
         header = ["name", "grpc_addr"]
         if external:
             header.append("device_id")
-        header.extend(["pid", "log_file"])
+        header.extend(["thrift_port", "pid", "log_file"])
         rows = [header]
         for name, sw in switches.items():
             bmv2 = sw.bmv2
@@ -398,7 +403,7 @@ class CommandDispatcher:
             if external:
                 row.append(str(bmv2.device_id))
             pid = str(bmv2.pid) if bmv2.pid is not None else "-"
-            rows.append([*row, pid, str(bmv2.log_file)])
+            rows.append([*row, str(bmv2.thrift_port or "-"), pid, str(bmv2.log_file)])
         widths = [max(map(len, column)) for column in zip(*rows, strict=True)][:-1]
         widths[1] = max(10, widths[1])
         lines = [
@@ -698,6 +703,26 @@ class CommandDispatcher:
             raise CLIUsageError(f"{switch_name} log: takes no arguments")
         sw = self._network.switch(switch_name)
         return str(sw.bmv2.log_file)
+
+    def _cmd_switch_cli(self, switch_name: str, tokens: list[str]) -> str:
+        if tokens:
+            raise CLIUsageError(f"{switch_name} cli: takes no arguments")
+        port = self._network.switch(switch_name).bmv2.thrift_port
+        if port is None:
+            raise CLIUsageError(
+                f"{switch_name} cli: no Thrift listener found. "
+                "simple_switch_CLI requires a Thrift-enabled BMv2 build."
+            )
+        try:
+            subprocess.run(
+                ["simple_switch_CLI", "--thrift-ip", "127.0.0.1", "--thrift-port", str(port)],
+                check=True,
+            )
+        except OSError as exc:
+            raise CLIUsageError(f"Cannot launch simple_switch_CLI: {exc}") from exc
+        except subprocess.CalledProcessError as exc:
+            raise CLIUsageError(f"simple_switch_CLI exited with status {exc.returncode}") from exc
+        return ""
 
     def _cmd_switch_table(self, switch_name: str, tokens: list[str]) -> str:
         if not tokens:

@@ -32,12 +32,12 @@ See the [architecture documentation](https://zhh2001.github.io/p4net/architectur
 
 - Linux kernel 5.4 or later
 - Python 3.10 or later
-- BMv2 (`simple_switch_grpc` with Thrift enabled for network startup)
+- BMv2 (`simple_switch_grpc` with PI and gRPC support)
 - P4 compiler (`p4c`) for local P4 compilation
 - Required [Linux networking tools](https://zhh2001.github.io/p4net/getting-started/installation/#required-external-tools)
 - Root privileges for network orchestration
 
-In the 2.0 development checkout, both clients access registers over P4Runtime. This requires BMv2 1.15.9 or later and PI 0.1.7 or later. See the [register requirements](https://zhh2001.github.io/p4net/getting-started/installation/#register-access) for differences from the published 1.x package.
+The 2.0 development checkout works with or without Thrift. On a Thrift-enabled build, `s1 cli` opens the optional `simple_switch_CLI`. Both clients access registers over P4Runtime. This requires BMv2 1.15.9 or later and PI 0.1.7 or later. See the [register requirements](https://zhh2001.github.io/p4net/getting-started/installation/#register-access) for differences from the published 1.x package.
 
 ## Installation
 

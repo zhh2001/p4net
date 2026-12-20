@@ -190,7 +190,7 @@ def _lifecycle_client(info: P4InfoIndex, *, managed: bool) -> AsyncP4RuntimeClie
     sync_client._index = info
     switch = RunningSwitch(
         P4Switch(name="s1", p4_src=Path("routing.p4")),
-        MagicMock(device_id=3, grpc_port=50051, thrift_port=9090),
+        MagicMock(device_id=3, grpc_port=50051),
         sync_client,
         MagicMock(),
     )
@@ -213,7 +213,7 @@ async def _connect_paired_clients(
     sync._index = _make_p4info_index()
     switch = RunningSwitch(
         P4Switch(name="s1", p4_src=Path("routing.p4")),
-        MagicMock(device_id=0, grpc_port=50051, thrift_port=9090),
+        MagicMock(device_id=0, grpc_port=50051),
         sync,
         MagicMock(),
     )

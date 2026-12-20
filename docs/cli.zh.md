@@ -84,7 +84,7 @@ p4c --target bmv2 --arch v1model --p4runtime-files port_swap.p4info.txtpb \
 ```text
 p4net> help switches
 switches
-  List switches and their gRPC addresses / pids.
+  List switches, gRPC addresses, CLI ports and PIDs.
 
 p4net>
 ```
@@ -112,7 +112,7 @@ h2    10.0.0.2/24  fd00::2/64   h2-eth0
 
 ### `switches`
 
-列出每台交换机的 gRPC 地址、BMv2 进程 PID 和日志文件路径。使用外部控制器时，还会显示设备 ID。
+列出每台交换机的 gRPC 地址、BMv2 进程 PID 和日志文件路径。使用外部控制器时，还会显示设备 ID。2.0 开发版的 `thrift_port` 列显示 BMv2 官方 CLI 当前使用的端口，`-` 表示未检测到监听端口。
 
 ### `pingall [count] [timeout]`
 
@@ -221,6 +221,20 @@ hello
 ### `<switch> log`
 
 显示交换机的 BMv2 日志文件路径。`--log-dir` 使用相对路径时，这里也显示相对路径。
+
+### `<switch> cli` { #switch-cli }
+
+在 2.0 开发版中，输入 `s1 cli` 即可打开连接到 `s1` 的 BMv2 官方工具 `simple_switch_CLI`。使用外部控制器时，等控制器下发流水线后也可使用。请[启用 BMv2 的 Thrift 支持](getting-started/installation.md#required-external-tools)，并确保实验进程能从 `PATH` 找到 `simple_switch_CLI`。
+
+```text
+p4net> switches
+p4net> s1 cli
+RuntimeCmd: show_tables
+```
+
+在空白的 `RuntimeCmd:` 提示符下按 `Ctrl-D` 返回 P4Net。要在同一网络命名空间的另一个终端连接，请把 `simple_switch_CLI --thrift-ip 127.0.0.1 --thrift-port PORT` 中的 `PORT` 换成 `switches` 列出的端口。每次重启后需重新查看。
+
+Thrift 操作不受 P4Runtime 仲裁约束。建议用 CLI 查看状态，由主控制器写入共享数据。
 
 ### `<switch> table list`
 

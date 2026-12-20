@@ -26,7 +26,6 @@ _INVALID_NUMERIC_FIELDS = [
     for field, integer, fraction in (
         ("device_id", 0.0, 1.5),
         ("grpc_port", 50051.0, 50051.5),
-        ("thrift_port", 9090.0, 9090.5),
     )
     for value in (
         True,
@@ -63,10 +62,6 @@ def test_switch_numeric_fields_reject_invalid_types(field: str, value: Any, sour
         ("grpc_port", 1024),
         ("grpc_port", 50051),
         ("grpc_port", 65535),
-        ("thrift_port", None),
-        ("thrift_port", 1024),
-        ("thrift_port", 9090),
-        ("thrift_port", 65535),
     ],
 )
 def test_switch_numeric_fields_preserve_valid_values(
@@ -74,7 +69,7 @@ def test_switch_numeric_fields_preserve_valid_values(
 ) -> None:
     switch = _make_numeric_switch(field, value, source)
     expected = (
-        {"device_id": 0, "grpc_port": 50051, "thrift_port": 9090}[field]
+        {"device_id": 0, "grpc_port": 50051}[field]
         if value is None and source == "builder"
         else value
     )
@@ -91,8 +86,6 @@ def test_switch_numeric_fields_preserve_valid_values(
         ("device_id", 1 << 31),
         ("grpc_port", 1023),
         ("grpc_port", 65536),
-        ("thrift_port", 1023),
-        ("thrift_port", 65536),
     ],
 )
 def test_switch_numeric_fields_keep_existing_ranges(field: str, value: int, source: str) -> None:
@@ -183,15 +176,18 @@ def test_invalid_grpc_port(bad_port: int) -> None:
         P4Switch(name="s1", p4_src=Path("p.p4"), grpc_port=bad_port)
 
 
-@pytest.mark.parametrize("bad_port", [0, 80, 1023, 65536])
-def test_invalid_thrift_port(bad_port: int) -> None:
-    with pytest.raises(TopologyError):
-        P4Switch(name="s1", p4_src=Path("p.p4"), thrift_port=bad_port)
+def test_thrift_port_is_no_longer_configurable() -> None:
+    with pytest.raises(TypeError, match="thrift_port"):
+        P4Switch("s1", Path("p.p4"), thrift_port=9090)
+    with pytest.raises(TypeError, match="thrift_port"):
+        Topology().add_switch("s1", Path("p.p4"), thrift_port=9090)
+    with pytest.raises(TypeError):
+        P4Switch("s1", Path("p.p4"), "v1model", 0, 50051, 9090)
 
 
 @pytest.mark.parametrize("good_port", [1024, 50051, 65535])
-def test_valid_grpc_and_thrift_ports(good_port: int) -> None:
-    P4Switch(name="s1", p4_src=Path("p.p4"), grpc_port=good_port, thrift_port=good_port)
+def test_valid_grpc_ports(good_port: int) -> None:
+    P4Switch(name="s1", p4_src=Path("p.p4"), grpc_port=good_port)
 
 
 @pytest.mark.parametrize("bad_cpu", [0, 511, 1024, -1])

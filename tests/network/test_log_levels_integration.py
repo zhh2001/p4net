@@ -24,15 +24,13 @@ def _topology() -> tuple[Topology, str, str, str]:
     topo = Topology()
     topo.add_host(first, mac="00:00:00:00:00:01")
     topo.add_host(second, mac="00:00:00:00:00:02")
-    with socket.socket() as grpc, socket.socket() as thrift:
+    with socket.socket() as grpc:
         grpc.bind(("127.0.0.1", 0))
-        thrift.bind(("127.0.0.1", 0))
         topo.add_switch(
             switch,
             _SOURCE,
             cpu_port=1,
             grpc_port=grpc.getsockname()[1],
-            thrift_port=thrift.getsockname()[1],
         )
     for number, host, port in ((1, first, 0), (2, second, 2)):
         topo.add_link(host, switch, port_a=0, port_b=port, ip_a=f"10.235.0.{number}/24")

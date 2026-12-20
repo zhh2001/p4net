@@ -62,14 +62,12 @@ def network(tmp_path: Path, family: int) -> Iterator[Network]:
     for name, address, mac in zip(names, config["addresses"], macs, strict=True):
         kwargs = {"ip6" if family == 6 else "ip": f"{address}/{config['host_prefix']}"}
         topo.add_host(name, mac=mac, **kwargs)
-    with socket.socket() as grpc, socket.socket() as thrift:
+    with socket.socket() as grpc:
         grpc.bind(("127.0.0.1", 0))
-        thrift.bind(("127.0.0.1", 0))
         topo.add_switch(
             switch,
             config["source"],
             grpc_port=grpc.getsockname()[1],
-            thrift_port=thrift.getsockname()[1],
         )
     for port, name in enumerate(names, 1):
         topo.add_link(name, switch, port_b=port)

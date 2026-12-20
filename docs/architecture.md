@@ -44,7 +44,7 @@ This package provides the Linux and process operations used by the orchestrator:
 - `NetworkNamespace` creates and removes namespaces through `pyroute2`. Its `exec()` and `popen()` methods run commands through `ip netns exec`.
 - `VethPair` creates interfaces, moves either end into a namespace, and configures addresses, MAC, MTU, and link state through `pyroute2`.
 - `apply_netem()` uses `tc qdisc replace` to set egress delay, jitter, loss, and rate. `clear_qdisc()` removes the root qdisc and accepts an already absent qdisc.
-- `BMv2Switch` starts `simple_switch_grpc`, builds its arguments, and manages its log file and shutdown. `wait_until_ready()` checks that the child is alive and owns both its gRPC and Thrift listeners. A listener owned by another process is a startup error.
+- `BMv2Switch` starts `simple_switch_grpc`, builds its arguments, and manages its log file and shutdown. `wait_until_ready()` checks that the child is alive and owns its gRPC listener. A listener owned by another process is a startup error.
 - `NSProcess` wraps a child process started by `NetworkNamespace.popen()`. `close()` marks the wrapper as closed in `repr()`. When used in a `with` block, `NSProcess` stops a running child and waits for it on exit.
 - `disable_ipv6()` and `enable_ipv6()` configure IPv6 sysctls for an interface in the selected namespace. Passing `None` uses the caller's network namespace.
 
@@ -68,7 +68,7 @@ Host ports are assigned from 0, switch ports from 1. Automatic allocation skips 
 
 Port numbers must be `int` values, excluding `bool`. Host ports must be non-negative. Switch data ports range from `0` to `510`, and CPU ports from `1` to `510`. Switch port `0` remains available through explicit assignment. Automatic switch allocation uses ports `1..510`, skips the CPU port, and reports a `TopologyError` when exhausted. Invalid port values are rejected without converting strings or floats. Imported switch data ports are also checked by `Topology.validate()`.
 
-Switch `device_id`, `grpc_port` and `thrift_port` also require `int` values, excluding `bool`. Device IDs range from `0` to `2147483647`. gRPC and Thrift ports range from `1024` to `65535`. Passing `None` to `Topology.add_switch()` selects automatic assignment. Invalid types report a `TopologyError` at construction, including when loading a topology from a dictionary.
+Switch `device_id` and `grpc_port` also require `int` values, excluding `bool`. Device IDs range from `0` to `2147483647`. gRPC ports range from `1024` to `65535`. Passing `None` to `Topology.add_switch()` selects automatic assignment. Invalid types report a `TopologyError` at construction, including when loading a topology from a dictionary.
 
 Switch `log_level` accepts the lowercase strings `trace`, `debug`, `info`, `warn` and `error`, with `info` as the default. Invalid types or values raise `TopologyError` when constructing descriptions, including through `from_dict()`, or `ValueError` when constructing `BMv2Switch` directly.
 
@@ -102,7 +102,7 @@ Link `mtu` accepts an integer from `68` to `65535`, excluding `bool`, or `None`.
 
 Link impairments have three forms: symmetric values, per-direction values such as `delay_a_to_b`, and additions such as `delay_a_to_b_extra`. An addition requires a symmetric base. For example, `delay="100ms"` with `delay_a_to_b_extra="100ms"` gives 200 ms from `a` to `b` and 100 ms from `b` to `a`. A symmetric value cannot be combined with its direct per-direction override.
 
-Construction checks field values and parameter combinations. `Topology.validate()` additionally checks endpoint references, self-links, port and device-ID collisions, switch service-port collisions, interface names, and host address conflicts. Network startup calls it unless `unsafe=True`. The CLI also validates before `topology graph`.
+Construction checks field values and parameter combinations. `Topology.validate()` additionally checks endpoint references, self-links, port and device-ID collisions, gRPC port collisions, interface names, and host address conflicts. Network startup calls it unless `unsafe=True`. The CLI also validates before `topology graph`.
 
 Link loss percentages accept finite integers or floats, excluding `bool`, or `None`. Symmetric and per-direction values range from `0` to `100`; directional additions must be non-negative and require a symmetric base. A base plus addition exceeding `100` is an error. Invalid types or non-finite values raise `TopologyError` at construction, including through `add_link()` and `from_dict()`. Direct `apply_netem(loss_pct=...)` calls use the same numeric types and `0..100` range, raising `TcError` before running `tc`.
 
@@ -136,7 +136,7 @@ See the [control-plane API](api/control.md).
 4. Create a namespace for each host and bring up its loopback interface.
 5. Create veth pairs. For links attached to BMv2, disable transmit checksum offload on both ends so that frames enter the switch with complete checksums. Move host ends into their namespaces, configure IPv6 settings, addresses, MAC, MTU, and link state, then apply directional impairments.
 6. Add configured IPv4 and IPv6 default routes.
-7. Start each BMv2 switch and wait for that process to own its gRPC and Thrift listeners before starting the next switch.
+7. Start switches in order and wait for each process to own its gRPC listener. For Thrift builds, select each CLI port from the kernel's available ports, excluding all configured gRPC ports and previously assigned CLI ports. BMv2 can open the CLI listener after gRPC is ready.
 8. Connect one synchronous P4Runtime client per switch and install its pipeline.
 9. Wait for configured IPv6 addresses to finish duplicate address detection, with a five-second budget shared by all hosts. A duplicate address or an expired wait fails startup.
 10. Create the `RunningHost` and `RunningSwitch` handles exposed by `host()`, `switch()`, `hosts`, and `switches`.

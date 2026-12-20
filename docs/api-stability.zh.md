@@ -23,9 +23,13 @@ description: p4net 公开接口的稳定性等级、弃用规则和各包分类�
 
 例如，1.2 中弃用的接口在 1.3 中仍可使用。暂定 API 最早可在 1.4 中移除或进行不兼容变更。稳定 API 也要完成这个周期，但只能在下一个主版本中移除或进行不兼容变更。实验性 API 不要求经过这一周期。
 
-## 2.0 开发版的寄存器访问 { #register-migration }
+## 2.0 开发版的交换机启动与寄存器访问 { #register-migration }
 
-2.0 的寄存器访问迁移不经过两个次版本的弃用警告期。已发布的 1.x 接口保持不变。
+2.0 移除以下 Thrift 配置参数，不经过两个次版本的弃用警告期。已发布的 1.x 接口保持不变。
+
+调用 `Topology.add_switch()`、`P4Switch` 或 `BMv2Switch` 时删除 `thrift_port`。直接构造 `P4Switch` 时，`cpu_port`、`log_level` 和 `pcap_enabled` 改用关键字传入。`Topology.from_dict()` 忽略旧快照中的 `thrift_port`，`to_dict()` 不再导出它。仍可用 `grpc_port` 指定 P4Runtime 端口。
+
+手动检查交换机时，可使用 [`s1 cli`](cli.md#switch-cli) 或读取 `net.switch("s1").bmv2.thrift_port`。该只读属性返回当前 CLI 端口，不可用时返回 `None`。重启后端口可能变化。
 
 自行构造 `P4RuntimeClient` 或 `AsyncP4RuntimeClient` 时，删除 `thrift_address` 参数。异步客户端现在只接受关键字形式的 `election_id`。如果之前按位置传入 Thrift 地址和选举 ID，请删除地址，改用 `election_id=(high, low)` 指定选举 ID。如何选择主控见[异步示例](async-client.md#async-registers)。
 

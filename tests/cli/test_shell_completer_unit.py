@@ -65,7 +65,7 @@ def test_completer_switch_subverbs() -> None:
     assert s1 is not None
     sub_keys = set(s1.options.keys())
     # commit-3 verbs surface here; phase-11 added "packet".
-    assert sub_keys == {"log", "table", "counter", "mcast", "packet"}
+    assert sub_keys == {"log", "cli", "table", "counter", "mcast", "packet"}
 
 
 def test_completer_suggests_help_topics() -> None:
@@ -108,10 +108,14 @@ def test_external_controller_limits_switch_help_and_completion() -> None:
     event = CompleteEvent(completion_requested=True)
 
     for query in ("s1 ", "help s1 ", "help <switch> "):
-        assert {item.text for item in completer.get_completions(Document(query), event)} == {"log"}
+        assert {item.text for item in completer.get_completions(Document(query), event)} == {
+            "log",
+            "cli",
+        }
     assert not list(completer.get_completions(Document("s1 table default "), event))
     overview = dispatcher.dispatch("help")
     assert "<switch> log" in overview
+    assert "<switch> cli" in overview
     assert "<switch> table" not in overview
 
 
@@ -154,7 +158,7 @@ def test_shell_separates_command_output_from_the_next_prompt(tmp_path: Path) -> 
 
     assert stream.getvalue().splitlines() == [
         "switches",
-        "  List switches and their gRPC addresses / pids.",
+        "  List switches, gRPC addresses, CLI ports and PIDs.",
         "",
         "(no hosts to ping)",
         "",

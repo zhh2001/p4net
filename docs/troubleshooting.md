@@ -49,7 +49,7 @@ A failed `sysctl` write is reported as `NamespaceError`. Read the key and comman
 sudo sh -c 'command -v p4c simple_switch_grpc ip tc ping sysctl'
 ```
 
-Install missing tools using [Installation](getting-started/installation.md#required-external-tools). If the missing command is `simple_switch_CLI`, check the [register requirements for your client and version](getting-started/installation.md#register-access).
+Install missing tools using [Installation](getting-started/installation.md#required-external-tools). If `simple_switch_CLI` is missing, check the requirements for [manual inspection in 2.0](cli.md#switch-cli) or [register access in 1.x](getting-started/installation.md#register-access).
 
 For tools installed in a custom directory, include that directory in the `PATH` for this invocation. Replace `/opt/p4-tools/bin` with the directory containing your tools.
 
@@ -68,22 +68,19 @@ If `write_register()` raises `NotPrimaryError`, check which controller holds pri
 
 ## BMv2 exits or its gRPC port does not become ready
 
-`BMv2StartupError` reports an early process exit (`exited before becoming ready`), a port owned by another process (`already in use by another process`), or a timeout (`did not open its gRPC and Thrift ports within 10.0s`). Check the reported switch log for the cause, such as an invalid BMv2 argument, an interface error or a port conflict.
+`BMv2StartupError` reports an early process exit (`exited before becoming ready`), a port owned by another process (`already in use by another process`), or a timeout (`did not open its gRPC port within 10.0s`). Check the reported switch log for the cause, such as an invalid BMv2 argument, an interface error or a port conflict.
 
 On a timeout, p4net saves a `s1.startup-<pid>-<timestamp>.json` diagnostic file beside the switch log and includes its path in the exception. It records the last listener observations and the process and thread states before startup rollback stops BMv2. Check this file when the switch log is empty. Unreadable procfs entries are listed in `read_errors`; an unavailable diagnostic file leaves the original timeout error intact.
 
-BMv2 uses both a gRPC port and a Thrift port. For the first switch, the defaults are 50051 and 9090; subsequent switches increment each port by one. Check both listeners:
+In the 2.0 development checkout, startup checks the gRPC port. The first switch defaults to 50051. The default increases by one for each subsequent switch. Check the first listener with the following command.
 
 ```bash
 sudo ss -ltnp 'sport = :50051'
-sudo ss -ltnp 'sport = :9090'
 ```
 
-Compare the listener PID with the switch PID from `switches`. BMv2 may continue running its Thrift service after a gRPC bind failure, so check the log for `Address already in use` even while the process is alive.
+Compare the listener PID with the switch PID from `switches`. BMv2 can stay alive after a gRPC bind failure. Check the log for `Address already in use`. Stop the experiment holding the port or set a different `grpc_port` in `add_switch()`. `Topology.validate()` rejects duplicate gRPC ports before creating runtime resources.
 
-Match the PID to the experiment that owns it, then stop that experiment or choose other ports. Set `grpc_port` and `thrift_port` in `add_switch()` to select ports for a new topology. Default ports follow the switch order.
-
-Within one topology, all gRPC and Thrift ports must be distinct, including the two ports of each switch. `Topology.validate()` reports configuration conflicts as `TopologyError` before runtime resources are created. Ports occupied by other processes are detected during BMv2 startup; choose other ports when this happens.
+On 1.x, check the Thrift port too. It defaults to 9090 for the first switch. For 2.0, remove `thrift_port` from switch constructors and [check the runtime port](cli.md#switch-cli) if you need the official CLI. A dash in `switches` means no listener was detected. Check `simple_switch_grpc --help` for `--thrift-port`. If absent, use a Thrift-enabled BMv2 build for manual inspection.
 
 For a switch that takes longer to start, the lower-level `BMv2Switch` interface accepts `startup_timeout` or `wait_until_ready(timeout=...)`. `Network` uses the default 10-second wait.
 

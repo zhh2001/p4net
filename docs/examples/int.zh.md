@@ -39,13 +39,15 @@ sudo ip netns exec h1 ping -c 3 -W 1 10.0.0.2
 [switch=1 ts=2754336us egress=2 queue=0 next_proto=0x0800] 10.0.0.1 -> 10.0.0.2
 ```
 
-监听器显示三个帧后自动退出。拓扑仍在运行时，如果安装了 BMv2 官方工具 `simple_switch_CLI`，还可以用它核对交换机 ID。在与 P4Net 处于同一网络命名空间的另一个终端执行以下命令，连接 `s1` 的默认 Thrift 端口。
+监听器显示三个帧后自动退出。在 2.0 开发版中，如果 BMv2 已启用 Thrift，且已安装 `simple_switch_CLI`，可以用 [`s1 cli`](../cli.md#switch-cli) 核对交换机 ID。
 
-```sh
-echo 'register_read MyIngress.switch_id 0' | simple_switch_CLI --thrift-port 9090
+```text
+p4net> s1 cli
+RuntimeCmd: register_read MyIngress.switch_id 0
+MyIngress.switch_id[0]= 1
 ```
 
-读出的值应为 `1`。Thrift 命令不受 P4Runtime 仲裁约束，建议通过持有主控权的 P4Runtime 控制器写入。最后在 `p4net>` 提示符下输入 `exit` 停止拓扑。
+按 `Ctrl-D` 返回 P4Net。使用 1.x 运行本示例时，在同一网络命名空间的另一个终端执行 `simple_switch_CLI --thrift-port 9090`，再输入相同的 `register_read` 命令。最后在 `p4net>` 提示符下输入 `exit` 停止拓扑。
 
 ## 拓扑
 

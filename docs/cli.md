@@ -84,7 +84,7 @@ The examples below use hosts `h1`, `h2` and switch `s1`. IPv6 commands use hosts
 ```text
 p4net> help switches
 switches
-  List switches and their gRPC addresses / pids.
+  List switches, gRPC addresses, CLI ports and PIDs.
 
 p4net>
 ```
@@ -112,7 +112,7 @@ h2    10.0.0.2/24  fd00::2/64   h2-eth0
 
 ### `switches`
 
-List each switch's gRPC address, BMv2 process PID, and log file path. In external controller mode, also show the device ID.
+List each switch's gRPC address, BMv2 process ID and log file path. External controller mode also shows the device ID. In the 2.0 development checkout, `thrift_port` shows the current port for the official BMv2 CLI. A dash (`-`) means no listener was detected.
 
 ### `pingall [count] [timeout]`
 
@@ -221,6 +221,20 @@ Run `ip -br addr` in the host's namespace and display its stdout.
 ### `<switch> log`
 
 Show the path of the switch's BMv2 log file. A relative `--log-dir` produces a relative path here.
+
+### `<switch> cli` { #switch-cli }
+
+In the 2.0 development checkout, `s1 cli` opens BMv2's `simple_switch_CLI` for `s1`. This also works in external controller mode once the controller loads a pipeline. Use a [Thrift-enabled build](getting-started/installation.md#required-external-tools) and put `simple_switch_CLI` on the same `PATH` as the running experiment.
+
+```text
+p4net> switches
+p4net> s1 cli
+RuntimeCmd: show_tables
+```
+
+Press `Ctrl-D` at an empty `RuntimeCmd:` prompt to return to P4Net. To use a separate terminal in the same network namespace, replace `PORT` with the value from `switches` and run `simple_switch_CLI --thrift-ip 127.0.0.1 --thrift-port PORT`. Check it again after each restart.
+
+Thrift bypasses P4Runtime arbitration. Use the CLI for inspection and let the primary controller write shared state.
 
 ### `<switch> table list`
 

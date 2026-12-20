@@ -108,7 +108,7 @@ The difference estimates the time between the packet arriving at `s1` and arrivi
 
 ## Running concurrent topologies
 
-Each copy uses the same node names and default BMv2 gRPC and Thrift ports. Give each copy its own Linux network namespace for the links and ports, its own mount namespace with a private `/run/netns` for `h1` and `h2`, and its own timestamp coordination file.
+Each copy uses the same node names and default BMv2 gRPC ports. Give each copy its own Linux network namespace for the links and ports, its own mount namespace with a private `/run/netns` for `h1` and `h2`, and its own timestamp coordination file.
 
 From the repository root, open one shell per copy.
 

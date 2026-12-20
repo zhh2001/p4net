@@ -514,10 +514,9 @@ def test_safe_invokes_validate(patched: dict[str, Any], tmp_path: Path) -> None:
     net.stop()
 
 
-@pytest.mark.parametrize("same_switch", [False, True])
 @pytest.mark.parametrize("asynchronous", [False, True])
 async def test_service_port_collision_fails_before_creating_resources(
-    patched: dict[str, Any], tmp_path: Path, same_switch: bool, asynchronous: bool
+    patched: dict[str, Any], tmp_path: Path, asynchronous: bool
 ) -> None:
     topo = Topology()
     topo.add_host("h1")
@@ -525,15 +524,13 @@ async def test_service_port_collision_fails_before_creating_resources(
         "s1",
         Path("simple_routing.p4"),
         grpc_port=60000,
-        thrift_port=60000 if same_switch else 60001,
     )
     topo.add_link("h1", "s1")
-    if not same_switch:
-        topo.add_switch("s2", Path("simple_routing.p4"), grpc_port=60001, thrift_port=60002)
-        topo.add_link("s1", "s2")
+    topo.add_switch("s2", Path("simple_routing.p4"), grpc_port=60000)
+    topo.add_link("s1", "s2")
     net = Network(topo, log_dir=tmp_path / "logs")
     try:
-        with pytest.raises(TopologyError, match="service port collision"):
+        with pytest.raises(TopologyError, match="grpc_port collision"):
             if asynchronous:
                 await net.astart()
             else:
@@ -545,6 +542,17 @@ async def test_service_port_collision_fails_before_creating_resources(
         assert not net.is_running
     finally:
         await net.astop()
+
+
+def test_all_switches_share_the_planned_ports(patched: dict[str, Any], tmp_path: Path) -> None:
+    topo = _make_simple_topology()
+    topo.add_switch("s2", Path("simple_routing.p4"), grpc_port=62000)
+    topo.add_link("s1", "s2")
+    with Network(topo, log_dir=tmp_path / "logs"):
+        first, second = patched["bmv2s"]
+        reserved = first.start.call_args.kwargs["reserved_ports"]
+        assert reserved == {50051, 62000}
+        assert second.start.call_args.kwargs["reserved_ports"] is reserved
 
 
 def test_extra_compile_args_passed_through(patched: dict[str, Any], tmp_path: Path) -> None:

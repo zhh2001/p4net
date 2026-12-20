@@ -22,7 +22,6 @@ NodeRef = str | Host | P4Switch
 NodeKind = Host | P4Switch
 
 _BASE_GRPC_PORT = 50051
-_BASE_THRIFT_PORT = 9090
 _SWITCH_PORT_MAX = 510
 
 
@@ -48,7 +47,6 @@ def _switch_to_dict(sw: P4Switch) -> dict[str, Any]:
         "arch": sw.arch,
         "device_id": sw.device_id,
         "grpc_port": sw.grpc_port,
-        "thrift_port": sw.thrift_port,
         "cpu_port": sw.cpu_port,
         "log_level": sw.log_level,
         "pcap_enabled": sw.pcap_enabled,
@@ -173,7 +171,6 @@ class Topology:
         arch: str = "v1model",
         device_id: int | None = None,
         grpc_port: int | None = None,
-        thrift_port: int | None = None,
         cpu_port: int | None = None,
         log_level: str = "info",
         pcap_enabled: bool = True,
@@ -186,7 +183,6 @@ class Topology:
             arch: P4 architecture name; only ``"v1model"`` is supported.
             device_id: P4Runtime device ID. Auto-assigned starting at 0.
             grpc_port: gRPC bind port. Auto-assigned starting at 50051.
-            thrift_port: Thrift bind port. Auto-assigned starting at 9090.
             cpu_port: CPU port number for controller punt (optional).
             log_level: BMv2 log level passed via ``--log-level``.
             pcap_enabled: Capture this switch's ports (default True). Requires a
@@ -201,15 +197,12 @@ class Topology:
             device_id = idx
         if grpc_port is None:
             grpc_port = _BASE_GRPC_PORT + idx
-        if thrift_port is None:
-            thrift_port = _BASE_THRIFT_PORT + idx
         switch = P4Switch(
             name=name,
             p4_src=p4_src,
             arch=arch,
             device_id=device_id,
             grpc_port=grpc_port,
-            thrift_port=thrift_port,
             cpu_port=cpu_port,
             log_level=log_level,
             pcap_enabled=pcap_enabled,
@@ -401,8 +394,8 @@ class Topology:
 
         Node names must be unique across hosts and switches, and mapping keys
         must match their descriptions' names.
-        All configured gRPC and Thrift ports must be distinct across the topology,
-        including the two ports of each switch. Every link endpoint must have
+        Configured gRPC ports must be distinct across the topology.
+        Every link endpoint must have
         an assigned port and a non-empty interface name. Different hosts cannot
         use the same effective IP address, regardless of prefix length.
         Switch data ports cannot carry IPv4 or IPv6 addresses.
@@ -466,9 +459,9 @@ class Topology:
                 else:
                     seen[key] = i
 
-        # 4. Device IDs are unique; gRPC and Thrift share the TCP port space.
+        # 4. Switch device IDs and gRPC ports must each be unique.
         device_owners: dict[int, str] = {}
-        port_owners: dict[int, tuple[str, str]] = {}
+        port_owners: dict[int, str] = {}
         for sw in self._switches.values():
             if sw.device_id is not None:
                 if sw.device_id in device_owners:
@@ -478,18 +471,14 @@ class Topology:
                     )
                 else:
                     device_owners[sw.device_id] = sw.name
-            for field_name, port in (("grpc_port", sw.grpc_port), ("thrift_port", sw.thrift_port)):
-                if port is None:
-                    continue
-                if port in port_owners:
-                    owner, owner_field = port_owners[port]
-                    label = field_name if field_name == owner_field else "service port"
+            if sw.grpc_port is not None:
+                if sw.grpc_port in port_owners:
                     errors.append(
-                        f"switch {label} collision: {sw.name!r} ({field_name}) and "
-                        f"{owner!r} ({owner_field}) both use {port}"
+                        f"switch grpc_port collision: {sw.name!r} and "
+                        f"{port_owners[sw.grpc_port]!r} both use {sw.grpc_port}"
                     )
                 else:
-                    port_owners[port] = (sw.name, field_name)
+                    port_owners[sw.grpc_port] = sw.name
 
         # 5. Interface names are valid and unique within their final namespaces.
         interface_owners: dict[tuple[str | None, str], str] = {}
@@ -656,7 +645,8 @@ class Topology:
         """Reconstruct a ``Topology`` from a ``to_dict`` payload.
 
         Node keys, names, endpoint ports, interface names, and address overrides
-        are restored as stored. Call ``validate`` to check node identity and
+        are restored as stored. The legacy ``thrift_port`` field is ignored.
+        Call ``validate`` to check node identity and
         endpoint assignments, and reject IP addresses on switch data ports.
         """
         topo = cls()
@@ -676,7 +666,6 @@ class Topology:
                 arch=sw_data.get("arch", "v1model"),
                 device_id=sw_data.get("device_id"),
                 grpc_port=sw_data.get("grpc_port"),
-                thrift_port=sw_data.get("thrift_port"),
                 cpu_port=sw_data.get("cpu_port"),
                 log_level=sw_data.get("log_level", "info"),
                 pcap_enabled=sw_data.get("pcap_enabled", True),

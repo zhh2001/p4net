@@ -49,16 +49,10 @@ def _suffix() -> str:
     return uuid.uuid4().hex[:6]
 
 
-def _two_free_ports() -> tuple[int, int]:
-    """Return two distinct ephemeral ports; the kernel assigns both at once
-    so they cannot collide even under same-second back-to-back probes."""
-    with (
-        socket.socket(socket.AF_INET, socket.SOCK_STREAM) as a,
-        socket.socket(socket.AF_INET, socket.SOCK_STREAM) as b,
-    ):
-        a.bind(("127.0.0.1", 0))
-        b.bind(("127.0.0.1", 0))
-        return int(a.getsockname()[1]), int(b.getsockname()[1])
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
 
 
 @pytest.fixture(scope="session")
@@ -76,12 +70,11 @@ def network(compiled: dict[str, Path], tmp_path: Path) -> Iterator[Network]:
     h1, s1 = f"h{suffix}", f"s{suffix}"
     topo = Topology()
     topo.add_host(h1, ip="10.0.0.1/24", mac="00:00:00:00:00:01")
-    grpc_port, thrift_port = _two_free_ports()
+    grpc_port = _free_port()
     topo.add_switch(
         s1,
         p4_src=_CPU_PUNT_P4,
         grpc_port=grpc_port,
-        thrift_port=thrift_port,
         cpu_port=_CPU_PORT,
     )
     topo.add_link(h1, s1, port_b=1)
@@ -423,8 +416,8 @@ def test_cli_packet_listen_timeout_validation_and_capture(tmp_path: Path, argume
     h1, s1 = f"h{suffix}", f"s{suffix}"
     topology = Topology()
     topology.add_host(h1, mac="00:00:00:00:00:01")
-    grpc, thrift = _two_free_ports()
-    topology.add_switch(s1, _CPU_PUNT_P4, grpc_port=grpc, thrift_port=thrift, cpu_port=_CPU_PORT)
+    grpc = _free_port()
+    topology.add_switch(s1, _CPU_PUNT_P4, grpc_port=grpc, cpu_port=_CPU_PORT)
     topology.add_link(h1, s1, port_b=1)
     with Network(
         topology, compiler=P4Compiler(cache_dir=tmp_path / "compiler"), log_dir=tmp_path / "logs"

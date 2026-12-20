@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import errno
 import json
 import socket
@@ -23,11 +24,14 @@ import sys
 import time
 from pathlib import Path
 
+if '--help' in sys.argv:
+    print('--thrift-port arg')
+    sys.exit(0)
 grpc = sys.argv[sys.argv.index('--grpc-server-addr') + 1]
 thrift = int(sys.argv[sys.argv.index('--thrift-port') + 1])
 mode = Path(sys.argv[sys.argv.index('--') - 1])
 listeners = []
-for service, host, port in [('grpc', *grpc.rsplit(':', 1)), ('thrift', '127.0.0.1', thrift)]:
+for service, host, port in [('grpc', *grpc.rsplit(':', 1)), ('thrift', '0.0.0.0', thrift)]:
     if mode.name not in ('both', 'shared', service):
         continue
     sock = socket.socket()
@@ -42,27 +46,12 @@ time.sleep(30)
 """
 
 
-def _reserve_port(host: str, excluded: set[int]) -> socket.socket:
-    rejected: list[socket.socket] = []
-    try:
-        while True:
-            sock = socket.socket()
-            rejected.append(sock)
-            sock.bind((host, 0))
-            if int(sock.getsockname()[1]) not in excluded:
-                rejected.pop()
-                return sock
-            # Keep excluded ports bound so the next attempt selects another one.
-    finally:
-        for sock in rejected:
-            sock.close()
-
-
 @contextmanager
 def _other_address_listener(host: str, family: int = socket.AF_INET) -> Iterator[socket.socket]:
     with ExitStack() as cleanup:
         while True:
-            reserved = cleanup.enter_context(_reserve_port("127.0.0.1", set()))
+            reserved = cleanup.enter_context(socket.socket())
+            reserved.bind(("127.0.0.1", 0))
             port = int(reserved.getsockname()[1])
             holder = cleanup.enter_context(socket.socket(family))
             if family == socket.AF_INET6:
@@ -90,30 +79,23 @@ def python_switch(tmp_path: Path) -> Iterator[Callable[..., BMv2Switch]]:
         *,
         mode: str = "both",
         grpc_port: int | None = None,
-        thrift_port: int | None = None,
         grpc_bind_addr: str = "127.0.0.1",
     ) -> BMv2Switch:
-        with ExitStack() as reservations:
-            excluded = {port for port in (grpc_port, thrift_port) if port is not None}
-            if grpc_port is None:
-                holder = reservations.enter_context(_reserve_port(grpc_bind_addr, excluded))
+        if grpc_port is None:
+            with socket.socket() as holder:
+                holder.bind((grpc_bind_addr, 0))
                 grpc_port = int(holder.getsockname()[1])
-                excluded.add(grpc_port)
-            if thrift_port is None:
-                holder = reservations.enter_context(_reserve_port("127.0.0.1", excluded))
-                thrift_port = int(holder.getsockname()[1])
-            sw = BMv2Switch(
-                f"s{len(switches)}",
-                device_id=0,
-                grpc_port=grpc_port,
-                thrift_port=thrift_port,
-                bmv2_json=tmp_path / mode,
-                port_to_iface={},
-                log_dir=tmp_path,
-                grpc_bind_addr=grpc_bind_addr,
-                binary=str(binary),
-            )
-            switches.append(sw)
+        sw = BMv2Switch(
+            f"s{len(switches)}",
+            device_id=0,
+            grpc_port=grpc_port,
+            bmv2_json=tmp_path / mode,
+            port_to_iface={},
+            log_dir=tmp_path,
+            grpc_bind_addr=grpc_bind_addr,
+            binary=str(binary),
+        )
+        switches.append(sw)
         sw.start()
         return sw
 
@@ -122,30 +104,27 @@ def python_switch(tmp_path: Path) -> Iterator[Callable[..., BMv2Switch]]:
         sw.stop()
 
 
-@pytest.mark.parametrize("service", ["gRPC", "Thrift"])
 @pytest.mark.parametrize("host", ["127.0.0.1", "0.0.0.0"])
 def test_readiness_rejects_foreign_listener(
-    python_switch: Callable[..., BMv2Switch], service: str, host: str
+    python_switch: Callable[..., BMv2Switch], host: str
 ) -> None:
     with socket.create_server((host, 0)) as holder:
         port = int(holder.getsockname()[1])
-        sw = python_switch(mode="none", **{f"{service.lower()}_port": port})
-        with pytest.raises(BMv2StartupError, match=f"{service}.*another process"):
+        sw = python_switch(mode="none", grpc_port=port)
+        with pytest.raises(BMv2StartupError, match=r"gRPC.*another process"):
             sw.wait_until_ready(timeout=0.5)
         assert holder.getsockname()[1] == port
 
 
-@pytest.mark.parametrize("mode", ["grpc", "thrift"])
-def test_readiness_requires_both_owned_listeners(
-    python_switch: Callable[..., BMv2Switch], mode: str
-) -> None:
-    sw = python_switch(mode=mode)
-    with pytest.raises(BMv2StartupError, match="ports within"):
-        sw.wait_until_ready(timeout=0.5)
-    assert sw.is_running()
+def test_grpc_alone_is_ready(python_switch: Callable[..., BMv2Switch]) -> None:
+    with socket.create_server(("0.0.0.0", 0)):
+        sw = python_switch(mode="grpc")
+        sw.wait_until_ready(timeout=3)
+        # Another process's wildcard listener is never a CLI endpoint.
+        assert sw.thrift_port is None
 
 
-@pytest.mark.parametrize("mode", ["none", "grpc", "thrift"])
+@pytest.mark.parametrize("mode", ["none", "thrift"])
 def test_timeout_preserves_live_child_diagnostics_before_cleanup(
     python_switch: Callable[..., BMv2Switch], tmp_path: Path, mode: str
 ) -> None:
@@ -156,7 +135,7 @@ def test_timeout_preserves_live_child_diagnostics_before_cleanup(
         time.sleep(0.01)
     assert ready.exists(), sw.log_file.read_text()
 
-    with pytest.raises(BMv2StartupError, match="ports within") as caught:
+    with pytest.raises(BMv2StartupError, match="port within") as caught:
         sw.wait_until_ready(timeout=0.5)
     (path,) = tmp_path.glob(f"{sw.name}.startup-*.json")
     assert str(path) in str(caught.value)
@@ -166,11 +145,8 @@ def test_timeout_preserves_live_child_diagnostics_before_cleanup(
     assert record["timeout_seconds"] == 0.5
     assert record["completed_polls"] > 0
     sample = record["last_observation"]
-    assert len(sample["grpc_socket_inodes"]) == int(mode == "grpc")
-    assert len(sample["thrift_socket_inodes"]) == int(mode == "thrift")
-    assert set(sample["grpc_socket_inodes"] + sample["thrift_socket_inodes"]) <= set(
-        sample["owned_socket_inodes"]
-    )
+    assert sample["grpc_socket_inodes"] == []
+    assert "thrift_socket_inodes" not in sample
     assert str(sw.pid) in record["process"]["stat"]
     assert str(sw.pid) in record["threads"]
     assert record["process"]["status"]
@@ -187,6 +163,9 @@ def test_readiness_accepts_owned_listeners(
     sw = python_switch(grpc_bind_addr=host)
     sw.wait_until_ready(timeout=3.0)
 
+    with patch.object(sw, "_socket_inodes", side_effect=PermissionError):
+        assert sw.thrift_port is None
+    assert sw.thrift_port is not None
     grpc_host = "127.0.0.1" if host == "0.0.0.0" else host
     with (
         socket.create_connection((grpc_host, sw.grpc_port), timeout=3.0),
@@ -241,72 +220,6 @@ def test_readiness_rejects_foreign_dual_stack_listener(
             sw.wait_until_ready(timeout=0.5)
 
 
-def test_auto_service_ports_are_reserved_and_distinct(
-    python_switch: Callable[..., BMv2Switch],
-) -> None:
-    real_socket = socket.socket
-    first_port: int | None = None
-    first_still_reserved: list[bool] = []
-
-    class PreferFirstPort(real_socket):
-        def bind(self, address: Any) -> None:
-            nonlocal first_port
-            if self.family != socket.AF_INET or address != ("127.0.0.1", 0):
-                super().bind(address)
-                return
-            if first_port is None:
-                super().bind(address)
-                first_port = int(self.getsockname()[1])
-                return
-            try:
-                super().bind(("127.0.0.1", first_port))
-            except OSError as exc:
-                if exc.errno != errno.EADDRINUSE:
-                    raise
-                first_still_reserved.append(True)
-                super().bind(address)
-            else:
-                first_still_reserved.append(False)
-
-    with patch.object(socket, "socket", PreferFirstPort):
-        sw = python_switch()
-        assert sw.grpc_port != sw.thrift_port
-        sw.wait_until_ready(timeout=3.0)
-    assert first_still_reserved and all(first_still_reserved)
-
-
-@pytest.mark.parametrize("field", ["grpc_port", "thrift_port"])
-def test_auto_service_port_excludes_explicit_port(
-    python_switch: Callable[..., BMv2Switch], field: str
-) -> None:
-    real_socket = socket.socket
-    with real_socket() as selected:
-        selected.bind(("127.0.0.1", 0))
-        explicit_port = int(selected.getsockname()[1])
-    attempted = False
-
-    class PreferExplicitPort(real_socket):
-        def bind(self, address: Any) -> None:
-            nonlocal attempted
-            if self.family != socket.AF_INET or address != ("127.0.0.1", 0):
-                super().bind(address)
-                return
-            attempted = True
-            try:
-                super().bind(("127.0.0.1", explicit_port))
-            except OSError as exc:
-                if exc.errno != errno.EADDRINUSE:
-                    raise
-                super().bind(address)
-
-    with patch.object(socket, "socket", PreferExplicitPort):
-        sw = python_switch(**{field: explicit_port})
-        assert getattr(sw, field) == explicit_port
-        assert sw.grpc_port != sw.thrift_port
-        sw.wait_until_ready(timeout=3.0)
-    assert attempted
-
-
 @pytest.mark.parametrize("family", [socket.AF_INET, socket.AF_INET6])
 def test_ignored_address_port_is_selected_on_grpc_bind_address(
     python_switch: Callable[..., BMv2Switch], family: int
@@ -340,3 +253,9 @@ def test_ignored_address_port_is_selected_on_grpc_bind_address(
         assert len(selected) == 1
         assert selected[0].grpc_port != occupied_port
         assert occupied.getsockname()[1] == occupied_port
+
+
+async def test_cli_port_in_event_loop(python_switch: Callable[..., BMv2Switch]) -> None:
+    sw = python_switch()
+    await asyncio.to_thread(sw.wait_until_ready, timeout=3)
+    assert sw.thrift_port is not None

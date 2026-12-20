@@ -110,15 +110,14 @@ def worker(args: argparse.Namespace) -> None:
         compiler.compile(args.p4_source)
     topo = Topology()
     pairs = []
-    with reserve_ports(2 * args.count) as ports:
+    with reserve_ports(args.count) as ports:
         for i in range(args.count):
             token = uuid.uuid4().hex[:6]
             switch = topo.add_switch(
                 f"w{token}",
                 p4_src=args.p4_source,
                 device_id=i,
-                grpc_port=ports[2 * i],
-                thrift_port=ports[2 * i + 1],
+                grpc_port=ports[i],
                 pcap_enabled=False,
             )
             hosts = [

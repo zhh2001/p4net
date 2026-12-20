@@ -35,14 +35,10 @@ def _suffix() -> str:
     return uuid.uuid4().hex[:6]
 
 
-def _two_free_ports() -> tuple[int, int]:
-    with (
-        socket.socket(socket.AF_INET, socket.SOCK_STREAM) as a,
-        socket.socket(socket.AF_INET, socket.SOCK_STREAM) as b,
-    ):
-        a.bind(("127.0.0.1", 0))
-        b.bind(("127.0.0.1", 0))
-        return int(a.getsockname()[1]), int(b.getsockname()[1])
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
 
 
 @pytest.fixture(scope="session")
@@ -68,11 +64,11 @@ def test_asymmetric_delay_round_trip(compiled: dict[str, Path], tmp_path: Path) 
     """h1→s1 delay = 200 ms; s1→h2 delay = 20 ms; ping RTT ≈ 220 ms."""
     suffix = _suffix()
     h1, h2, s1 = f"h{suffix}a", f"h{suffix}b", f"s{suffix}"
-    grpc, thrift = _two_free_ports()
+    grpc = _free_port()
     topo = Topology()
     topo.add_host(h1, ip="10.0.0.1/24", mac="00:00:00:00:00:01")
     topo.add_host(h2, ip="10.0.0.2/24", mac="00:00:00:00:00:02")
-    topo.add_switch(s1, p4_src=_TWO_PORT_SWAP, grpc_port=grpc, thrift_port=thrift)
+    topo.add_switch(s1, p4_src=_TWO_PORT_SWAP, grpc_port=grpc)
     # h1 ↔ s1: delay h1 → s1 = 200ms.
     topo.add_link(h1, s1, port_b=1, delay_a_to_b="200ms")
     # h2 ↔ s1: delay s1 → h2 = 20ms (a=h2, b=s1, b→a direction).
@@ -146,11 +142,11 @@ def test_symmetric_base_plus_a_to_b_extra(compiled: dict[str, Path], tmp_path: P
     """
     suffix = _suffix()
     h1, h2, s1 = f"h{suffix}a", f"h{suffix}b", f"s{suffix}"
-    grpc, thrift = _two_free_ports()
+    grpc = _free_port()
     topo = Topology()
     topo.add_host(h1, ip="10.0.0.1/24", mac="00:00:00:00:00:01")
     topo.add_host(h2, ip="10.0.0.2/24", mac="00:00:00:00:00:02")
-    topo.add_switch(s1, p4_src=_TWO_PORT_SWAP, grpc_port=grpc, thrift_port=thrift)
+    topo.add_switch(s1, p4_src=_TWO_PORT_SWAP, grpc_port=grpc)
     topo.add_link(
         h1,
         s1,

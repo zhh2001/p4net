@@ -12,7 +12,9 @@ Every case stacks `integration` (root needed for namespaces) plus
 
 from __future__ import annotations
 
+import shutil
 import socket
+import subprocess
 import sys
 import time
 import uuid
@@ -79,14 +81,12 @@ def network(compiled: dict[str, Path], tmp_path: Path) -> Iterator[Network]:
     topo = Topology()
     topo.add_host(h1, ip="10.0.0.1/24", mac="00:00:00:00:00:01")
     topo.add_host(h2, ip="10.0.0.2/24", mac="00:00:00:00:00:02")
-    with socket.socket() as grpc_socket, socket.socket() as thrift_socket:
+    with socket.socket() as grpc_socket:
         grpc_socket.bind(("127.0.0.1", 0))
-        thrift_socket.bind(("127.0.0.1", 0))
         topo.add_switch(
             s1,
             p4_src=_SIMPLE_ROUTING,
             grpc_port=grpc_socket.getsockname()[1],
-            thrift_port=thrift_socket.getsockname()[1],
         )
     topo.add_link(h1, s1, port_b=1)
     topo.add_link(h2, s1, port_b=2)
@@ -144,6 +144,33 @@ def test_hosts_and_switches_listed(network: Network) -> None:
     assert s1 in sw_out
     # gRPC address starts with 127.0.0.1 (random port)
     assert "127.0.0.1:" in sw_out
+
+
+def test_optional_switch_cli(network: Network) -> None:
+    _, _, name = _names(network)
+    dispatcher = CommandDispatcher(network, color=False)
+    port = network.switch(name).bmv2.thrift_port
+    header, row = dispatcher.dispatch("switches").splitlines()
+    shown = row.split()[header.split().index("thrift_port")]
+    if port is None:
+        assert shown == "-"
+        with pytest.raises(CLIUsageError, match="Thrift-enabled"):
+            dispatcher.dispatch(f"{name} cli")
+        return
+    assert shown == str(port)
+    if shutil.which("simple_switch_CLI") is None:
+        pytest.skip("simple_switch_CLI is not installed")
+    run = subprocess.run
+
+    def show_tables(command: list[str], *, check: bool) -> None:
+        result = run(
+            command, input="show_tables\n", text=True, capture_output=True, timeout=5, check=check
+        )
+        assert "MyIngress.ipv4_lpm" in result.stdout
+
+    with patch("p4net.cli.dispatcher.subprocess.run", side_effect=show_tables) as cli:
+        assert dispatcher.dispatch(f"{name} cli") == ""
+        cli.assert_called_once()
 
 
 # ---------------------------------------------------------------------------
@@ -261,14 +288,12 @@ def test_ternary_and_range_entry_forwards_and_deletes(tmp_path: Path, range_valu
     topo = Topology()
     topo.add_host(h1, mac="00:00:00:00:00:01")
     topo.add_host(h2, mac="00:00:00:00:00:02")
-    with socket.socket() as grpc, socket.socket() as thrift:
+    with socket.socket() as grpc:
         grpc.bind(("127.0.0.1", 0))
-        thrift.bind(("127.0.0.1", 0))
         topo.add_switch(
             s1,
             _MATCH_TYPES,
             grpc_port=grpc.getsockname()[1],
-            thrift_port=thrift.getsockname()[1],
         )
     topo.add_link(h1, s1, port_b=1)
     topo.add_link(h2, s1, port_b=2)
@@ -406,14 +431,12 @@ def test_ping_numeric_validation_with_real_dual_stack_network(tmp_path: Path) ->
     topology = Topology()
     topology.add_host(h1, ip="10.0.0.1/24", ip6="fd00:39::1/64")
     topology.add_host(h2, ip="10.0.0.2/24", ip6="fd00:39::2/64")
-    with socket.socket() as grpc, socket.socket() as thrift:
+    with socket.socket() as grpc:
         grpc.bind(("127.0.0.1", 0))
-        thrift.bind(("127.0.0.1", 0))
         topology.add_switch(
             s1,
             _FIXTURES / "two_port_swap.p4",
             grpc_port=grpc.getsockname()[1],
-            thrift_port=thrift.getsockname()[1],
         )
     topology.add_link(h1, s1, port_b=1)
     topology.add_link(h2, s1, port_b=2)

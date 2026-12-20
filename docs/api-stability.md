@@ -23,9 +23,13 @@ Deprecated stable and provisional APIs emit `DeprecationWarning` when called. Th
 
 For example, an API deprecated in 1.2 remains available in 1.3. A provisional API may change incompatibly or be removed in 1.4 at the earliest. A stable API must also complete this cycle, but may only change incompatibly or be removed in the next major version. Experimental APIs do not require this cycle.
 
-## Register access in the 2.0 development checkout { #register-migration }
+## Switch startup and register access in the 2.0 development checkout { #register-migration }
 
-The 2.0 migration makes one exception to the two-minor-release warning period for register access. The published 1.x API stays unchanged.
+The 2.0 migration drops the Thrift configuration arguments below without the two-minor-release warning period. Published 1.x APIs stay unchanged.
+
+Remove `thrift_port` from `Topology.add_switch()`, `P4Switch` and `BMv2Switch`. When creating `P4Switch` directly, pass `cpu_port`, `log_level` and `pcap_enabled` by keyword. `Topology.from_dict()` ignores the old `thrift_port` field and `to_dict()` omits it. Keep `grpc_port` to select the P4Runtime port.
+
+For manual inspection, use [`s1 cli`](cli.md#switch-cli) or read `net.switch("s1").bmv2.thrift_port`. This read-only property returns the current CLI port or `None` when unavailable. The port may change on restart.
 
 Remove `thrift_address` when constructing `P4RuntimeClient` or `AsyncP4RuntimeClient`. The async constructor now takes `election_id` by keyword only. If you passed the Thrift address and election ID as positional arguments, drop the address and use `election_id=(high, low)`. The [async example](async-client.md#async-registers) shows how to choose a primary controller.
 

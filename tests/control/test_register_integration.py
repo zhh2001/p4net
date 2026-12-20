@@ -34,23 +34,19 @@ def _suffix() -> str:
     return uuid.uuid4().hex[:6]
 
 
-def _two_free_ports() -> tuple[int, int]:
-    with (
-        socket.socket(socket.AF_INET, socket.SOCK_STREAM) as a,
-        socket.socket(socket.AF_INET, socket.SOCK_STREAM) as b,
-    ):
-        a.bind(("127.0.0.1", 0))
-        b.bind(("127.0.0.1", 0))
-        return int(a.getsockname()[1]), int(b.getsockname()[1])
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
 
 
 def _bring_up(tmp_path: Path) -> tuple[Network, str]:
     suffix = _suffix()
     s1 = f"s{suffix}"
-    grpc, thrift = _two_free_ports()
+    grpc = _free_port()
     topo = Topology()
     topo.add_host(f"h{suffix}", ip="10.0.0.1/24")
-    topo.add_switch(s1, p4_src=_REGISTER_DEMO, grpc_port=grpc, thrift_port=thrift)
+    topo.add_switch(s1, p4_src=_REGISTER_DEMO, grpc_port=grpc)
     topo.add_link(f"h{suffix}", s1, port_b=1)
     net = Network(topo, log_dir=tmp_path / "logs")
     net.start()

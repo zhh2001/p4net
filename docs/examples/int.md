@@ -39,13 +39,15 @@ The listener prints one line per frame.
 [switch=1 ts=2754336us egress=2 queue=0 next_proto=0x0800] 10.0.0.1 -> 10.0.0.2
 ```
 
-The listener exits after three frames. While the topology is still running, you can also check the switch ID with BMv2's optional `simple_switch_CLI`. In another terminal in the same network namespace as P4Net, run the following command. It uses the default Thrift port for `s1`.
+The listener exits after three frames. In the 2.0 development checkout, you can verify the switch ID with [`s1 cli`](../cli.md#switch-cli) if BMv2 has Thrift enabled and `simple_switch_CLI` is installed.
 
-```sh
-echo 'register_read MyIngress.switch_id 0' | simple_switch_CLI --thrift-port 9090
+```text
+p4net> s1 cli
+RuntimeCmd: register_read MyIngress.switch_id 0
+MyIngress.switch_id[0]= 1
 ```
 
-The value should be `1`. Thrift commands bypass P4Runtime arbitration. Use the primary P4Runtime controller for writes. Enter `exit` at the `p4net>` prompt to stop the topology.
+Press `Ctrl-D` to return to P4Net. On 1.x, open `simple_switch_CLI --thrift-port 9090` in another terminal in the same network namespace for this example and issue the same `register_read` command. Enter `exit` at the `p4net>` prompt to stop the topology.
 
 ## Topology
 

@@ -25,7 +25,7 @@ description: Glossary of P4, SDN, Linux networking, and tooling terms used in th
 :   Behavioral Model version 2, a reference P4 software switch. The `simple_switch_grpc` target runs v1model programs and provides a P4Runtime server.
 
 `simple_switch_grpc`
-:   The BMv2 executable P4Net starts. The first switch defaults to port 50051 for P4Runtime over gRPC and port 9090 for Thrift. Both ports can be set per switch.
+:   The BMv2 executable P4Net starts. The default gRPC ports start at 50051. In the 2.0 development checkout, `switches` also reports the kernel-assigned CLI port if BMv2 was built with Thrift.
 
 `P4Runtime`
 :   A gRPC protocol for controlling P4 devices. It supports pipeline configuration, table entries, counters, registers, multicast groups, and packet I/O through the StreamChannel.

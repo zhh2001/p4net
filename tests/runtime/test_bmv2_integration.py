@@ -14,9 +14,9 @@ from __future__ import annotations
 
 import shutil
 import socket
+import subprocess
 import time
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -48,39 +48,45 @@ def _free_port() -> int:
 
 
 @pytest.fixture
-def service_ports() -> tuple[int, int]:
-    """Select the service ports while both loopback reservations are held."""
-    with (
-        socket.socket(socket.AF_INET, socket.SOCK_STREAM) as grpc,
-        socket.socket(socket.AF_INET, socket.SOCK_STREAM) as thrift,
-    ):
-        grpc.bind(("127.0.0.1", 0))
-        thrift.bind(("127.0.0.1", 0))
-        return int(grpc.getsockname()[1]), int(thrift.getsockname()[1])
+def grpc_port() -> int:
+    return _free_port()
 
 
-def test_service_ports_do_not_reuse_a_released_port(
-    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
-) -> None:
-    bound: set[int] = set()
-
-    def socket_factory(*_args: object) -> MagicMock:
-        sock = MagicMock()
-        sock.__enter__.return_value = sock
-
-        def bind(_address: object) -> None:
-            port = next(port for port in (50001, 50002) if port not in bound)
-            bound.add(port)
-            sock.getsockname.return_value = ("127.0.0.1", port)
-
-        sock.bind.side_effect = bind
-        sock.__exit__.side_effect = lambda *_: bound.remove(sock.getsockname()[1])
-        return sock
-
-    monkeypatch.setattr(socket, "socket", socket_factory)
-    grpc_port, thrift_port = request.getfixturevalue("service_ports")
-    assert grpc_port != thrift_port
-    assert not bound
+def test_optional_cli_ports(tmp_path: Path) -> None:
+    help_text = subprocess.check_output(["simple_switch_grpc", "--help"], stderr=subprocess.STDOUT)
+    enabled = b"--thrift-port" in help_text
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        second = BMv2Switch(
+            "s2",
+            device_id=2,
+            grpc_port=reservation.getsockname()[1],
+            bmv2_json=None,
+            port_to_iface={},
+            log_dir=tmp_path,
+        )
+        first = BMv2Switch(
+            "s1",
+            device_id=1,
+            grpc_port=_free_port(),
+            bmv2_json=None,
+            port_to_iface={},
+            log_dir=tmp_path,
+        )
+        assert first.thrift_port is second.thrift_port is None
+        with first:
+            reservation.close()
+            with second:
+                ports = [first.thrift_port, second.thrift_port]
+                if enabled:
+                    assert ports[0] != ports[1]
+                    for port in ports:
+                        assert port is not None and port not in (first.grpc_port, second.grpc_port)
+                        with socket.create_connection(("127.0.0.1", port), timeout=2):
+                            pass
+                else:
+                    assert ports == [None, None]
+        assert first.thrift_port is second.thrift_port is None
 
 
 # ---------------------------------------------------------------------------
@@ -89,14 +95,11 @@ def test_service_ports_do_not_reuse_a_released_port(
 
 
 @pytest.mark.requires_p4c
-def test_empty_start_lifecycle(
-    compiled_json: Path, tmp_path: Path, service_ports: tuple[int, int]
-) -> None:
+def test_empty_start_lifecycle(compiled_json: Path, tmp_path: Path, grpc_port: int) -> None:
     sw = BMv2Switch(
         "s1",
         device_id=0,
-        grpc_port=service_ports[0],
-        thrift_port=service_ports[1],
+        grpc_port=grpc_port,
         bmv2_json=compiled_json,
         port_to_iface={},
         log_dir=tmp_path / "logs",
@@ -106,6 +109,9 @@ def test_empty_start_lifecycle(
     try:
         sw.wait_until_ready()
         assert sw.is_running()
+        # A quiet build may buffer all startup messages until normal exit.
+        for fd in (1, 2):
+            assert Path(f"/proc/{sw.pid}/fd/{fd}").samefile(sw.log_file)
         # gRPC port should accept TCP connections.
         with socket.create_connection(("127.0.0.1", sw._grpc_port), timeout=2.0):
             pass
@@ -114,19 +120,17 @@ def test_empty_start_lifecycle(
     assert not sw.is_running()
     assert sw.returncode() is not None
     assert sw.log_file.is_file()
-    assert sw.log_file.stat().st_size > 0
 
 
 @pytest.mark.requires_p4c
 @pytest.mark.parametrize("timeout", [float("nan"), float("inf"), -float("inf"), 0, -1, True])
 def test_invalid_ready_timeout_preserves_running_process(
-    compiled_json: Path, tmp_path: Path, timeout: float, service_ports: tuple[int, int]
+    compiled_json: Path, tmp_path: Path, timeout: float, grpc_port: int
 ) -> None:
     with BMv2Switch(
         "s_timeout",
         device_id=0,
-        grpc_port=service_ports[0],
-        thrift_port=service_ports[1],
+        grpc_port=grpc_port,
         bmv2_json=compiled_json,
         port_to_iface={},
         log_dir=tmp_path / "logs",
@@ -147,13 +151,12 @@ def test_finite_ready_timeouts_on_real_process(
     tmp_path: Path,
     startup_timeout: float,
     timeout: float | None,
-    service_ports: tuple[int, int],
+    grpc_port: int,
 ) -> None:
     switch = BMv2Switch(
         "s_finite",
         device_id=0,
-        grpc_port=service_ports[0],
-        thrift_port=service_ports[1],
+        grpc_port=grpc_port,
         bmv2_json=compiled_json,
         port_to_iface={},
         log_dir=tmp_path / "logs",
@@ -176,28 +179,24 @@ def test_finite_ready_timeouts_on_real_process(
 
 
 @pytest.mark.requires_p4c
-def test_context_manager_real(
-    compiled_json: Path, tmp_path: Path, service_ports: tuple[int, int]
-) -> None:
-    grpc_port, thrift_port = service_ports
+def test_context_manager_real(compiled_json: Path, tmp_path: Path, grpc_port: int) -> None:
     log_dir = tmp_path / "logs"
     name = "s_ctx"
     with BMv2Switch(
         name,
         device_id=1,
         grpc_port=grpc_port,
-        thrift_port=thrift_port,
         bmv2_json=compiled_json,
         port_to_iface={},
         log_dir=log_dir,
     ) as sw:
         assert sw.is_running()
+        assert Path(f"/proc/{sw.pid}/fd/1").samefile(sw.log_file)
         with socket.create_connection(("127.0.0.1", grpc_port), timeout=2.0):
             pass
     assert not sw.is_running()
     log_path = log_dir / f"{name}.log"
     assert log_path.is_file()
-    assert log_path.stat().st_size > 0
 
 
 # ---------------------------------------------------------------------------
@@ -205,14 +204,13 @@ def test_context_manager_real(
 # ---------------------------------------------------------------------------
 
 
-def test_bad_json_path_raises_startup_error(tmp_path: Path, service_ports: tuple[int, int]) -> None:
+def test_bad_json_path_raises_startup_error(tmp_path: Path, grpc_port: int) -> None:
     bad_json = tmp_path / "nonexistent.json"
     log_dir = tmp_path / "logs"
     sw = BMv2Switch(
         "s_badjson",
         device_id=2,
-        grpc_port=service_ports[0],
-        thrift_port=service_ports[1],
+        grpc_port=grpc_port,
         bmv2_json=bad_json,
         port_to_iface={},
         log_dir=log_dir,
@@ -238,8 +236,7 @@ def test_bad_json_path_raises_startup_error(tmp_path: Path, service_ports: tuple
 
 
 @pytest.mark.requires_p4c
-@pytest.mark.parametrize("service", ["gRPC", "Thrift"])
-def test_port_collision_raises(compiled_json: Path, tmp_path: Path, service: str) -> None:
+def test_port_collision_raises(compiled_json: Path, tmp_path: Path) -> None:
     """Reject occupied ports whether BMv2 exits or keeps running."""
     holder = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     holder.bind(("127.0.0.1", 0))
@@ -249,8 +246,7 @@ def test_port_collision_raises(compiled_json: Path, tmp_path: Path, service: str
         sw = BMv2Switch(
             "s_collide",
             device_id=3,
-            grpc_port=held_port if service == "gRPC" else _free_port(),
-            thrift_port=held_port if service == "Thrift" else _free_port(),
+            grpc_port=held_port,
             bmv2_json=compiled_json,
             port_to_iface={},
             log_dir=tmp_path / "logs",
@@ -258,7 +254,7 @@ def test_port_collision_raises(compiled_json: Path, tmp_path: Path, service: str
         )
         sw.start()
         try:
-            with pytest.raises(BMv2StartupError, match=f"{service}.*another process|returncode"):
+            with pytest.raises(BMv2StartupError, match=r"gRPC.*another process|returncode"):
                 sw.wait_until_ready()
         finally:
             sw.stop()
@@ -271,14 +267,13 @@ def test_port_collision_raises(compiled_json: Path, tmp_path: Path, service: str
 
 @pytest.mark.requires_p4c
 def test_collision_with_running_bmv2_preserves_original(
-    compiled_json: Path, tmp_path: Path, service_ports: tuple[int, int]
+    compiled_json: Path, tmp_path: Path, grpc_port: int
 ) -> None:
-    port, thrift_port = service_ports
+    port = grpc_port
     with BMv2Switch(
         "s_original",
         device_id=0,
         grpc_port=port,
-        thrift_port=thrift_port,
         bmv2_json=compiled_json,
         port_to_iface={},
         log_dir=tmp_path / "logs",
@@ -287,7 +282,6 @@ def test_collision_with_running_bmv2_preserves_original(
             "s_replacement",
             device_id=0,
             grpc_port=port,
-            thrift_port=_free_port(),
             bmv2_json=compiled_json,
             port_to_iface={},
             log_dir=tmp_path / "logs",
@@ -325,13 +319,12 @@ def test_collision_with_running_bmv2_preserves_original(
     ],
 )
 def test_invalid_stop_timeout_preserves_running_process(
-    compiled_json: Path, tmp_path: Path, timeout: object, service_ports: tuple[int, int]
+    compiled_json: Path, tmp_path: Path, timeout: object, grpc_port: int
 ) -> None:
     with BMv2Switch(
         "s_stopbad",
         device_id=0,
-        grpc_port=service_ports[0],
-        thrift_port=service_ports[1],
+        grpc_port=grpc_port,
         bmv2_json=compiled_json,
         port_to_iface={},
         log_dir=tmp_path / "logs",
@@ -357,13 +350,12 @@ def test_finite_stop_timeout_cleans_up_real_process(
     tmp_path: Path,
     timeout: float,
     already_exited: bool,
-    service_ports: tuple[int, int],
+    grpc_port: int,
 ) -> None:
     switch = BMv2Switch(
         "s_stopgood",
         device_id=0,
-        grpc_port=service_ports[0],
-        thrift_port=service_ports[1],
+        grpc_port=grpc_port,
         bmv2_json=compiled_json,
         port_to_iface={},
         log_dir=tmp_path / "logs",
@@ -386,13 +378,12 @@ def test_finite_stop_timeout_cleans_up_real_process(
 
 @pytest.mark.requires_p4c
 def test_stop_idempotent_on_real_process(
-    compiled_json: Path, tmp_path: Path, service_ports: tuple[int, int]
+    compiled_json: Path, tmp_path: Path, grpc_port: int
 ) -> None:
     sw = BMv2Switch(
         "s_idem",
         device_id=4,
-        grpc_port=service_ports[0],
-        thrift_port=service_ports[1],
+        grpc_port=grpc_port,
         bmv2_json=compiled_json,
         port_to_iface={},
         log_dir=tmp_path / "logs",
@@ -414,14 +405,13 @@ def test_stop_idempotent_on_real_process(
 
 @pytest.mark.requires_p4c
 def test_boot_timestamp_us_real_wall_clock(
-    compiled_json: Path, tmp_path: Path, service_ports: tuple[int, int]
+    compiled_json: Path, tmp_path: Path, grpc_port: int
 ) -> None:
 
     sw = BMv2Switch(
         "s_boot",
         device_id=5,
-        grpc_port=service_ports[0],
-        thrift_port=service_ports[1],
+        grpc_port=grpc_port,
         bmv2_json=compiled_json,
         port_to_iface={},
         log_dir=tmp_path / "logs",

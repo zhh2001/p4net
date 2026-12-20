@@ -182,15 +182,13 @@ def test_overridden_ipv4_defaults_forward_through_bmv2(
     topo = Topology()
     topo.add_host(first, ip="10.230.0.1/24", mac="00:00:00:00:00:01", default_route="10.230.0.1")
     topo.add_host(second, ip="10.230.0.1/24", mac="00:00:00:00:00:02", default_route="10.230.0.2")
-    with socket.socket() as grpc, socket.socket() as thrift:
+    with socket.socket() as grpc:
         grpc.bind(("127.0.0.1", 0))
-        thrift.bind(("127.0.0.1", 0))
         topo.add_switch(
             switch,
             _SOURCE,
             cpu_port=1,
             grpc_port=grpc.getsockname()[1],
-            thrift_port=thrift.getsockname()[1],
         )
     first_mac = "02:AA:bb:CC:dd:01" if mac_overrides else "00:00:00:00:00:01"
     second_mac = "02:aa:BB:cc:DD:02" if mac_overrides else "00:00:00:00:00:02"

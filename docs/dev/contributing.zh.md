@@ -36,7 +36,7 @@ python -m pytest
 
 ### 集成测试 { #integration-tests }
 
-默认测试集会排除需要 root 权限、p4c 或 BMv2 的测试。请先[安装外部工具](../getting-started/installation.md#required-external-tools)，确认工具链支持[通过 P4Runtime 访问寄存器](../getting-started/installation.md#register-access)。多跳 INT 队列深度测试还需要 `simple_switch_CLI` 来设置 BMv2 的队列速率。用以下命令一并运行这些测试。
+默认测试集会排除需要 root 权限、p4c 或 BMv2 的测试。请先[安装外部工具](../getting-started/installation.md#required-external-tools)，确认工具链支持[通过 P4Runtime 访问寄存器](../getting-started/installation.md#register-access)。用以下命令启用全部测试。要覆盖所有用例，请使用启用 Thrift 的 BMv2，并确保 `PATH` 中有 `simple_switch_CLI`。三项单跳和多跳 INT 队列深度测试通过该工具设置队列速率，缺少任一条件时会跳过。禁用 Thrift 时，CLI 测试会验证命令不可用的提示。已启用 Thrift 但缺少工具时，会跳过官方 CLI 查表测试。
 
 ```sh
 sudo env "PATH=$PATH" "$(command -v python)" -m pytest \

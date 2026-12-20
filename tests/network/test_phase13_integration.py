@@ -39,14 +39,10 @@ def _suffix() -> str:
     return uuid.uuid4().hex[:6]
 
 
-def _two_free_ports() -> tuple[int, int]:
-    with (
-        socket.socket(socket.AF_INET, socket.SOCK_STREAM) as a,
-        socket.socket(socket.AF_INET, socket.SOCK_STREAM) as b,
-    ):
-        a.bind(("127.0.0.1", 0))
-        b.bind(("127.0.0.1", 0))
-        return int(a.getsockname()[1]), int(b.getsockname()[1])
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
 
 
 @pytest.fixture(scope="session")
@@ -80,11 +76,11 @@ def _seed_nd(host: object, target_ip6: str, target_mac: str, iface: str) -> None
 def ipv6_network(compiled_ipv6: dict[str, Path], tmp_path: Path) -> Iterator[Network]:
     suffix = _suffix()
     h1, h2, s1 = f"h{suffix}a", f"h{suffix}b", f"s{suffix}"
-    grpc, thrift = _two_free_ports()
+    grpc = _free_port()
     topo = Topology()
     topo.add_host(h1, ip6="fd00::1/64", mac="00:00:00:00:00:01")
     topo.add_host(h2, ip6="fd00::2/64", mac="00:00:00:00:00:02")
-    topo.add_switch(s1, p4_src=_EXAMPLE_IPV6, grpc_port=grpc, thrift_port=thrift)
+    topo.add_switch(s1, p4_src=_EXAMPLE_IPV6, grpc_port=grpc)
     topo.add_link(h1, s1, port_b=1)
     topo.add_link(h2, s1, port_b=2)
     net = Network(topo, log_dir=tmp_path / "logs")
@@ -170,14 +166,14 @@ def test_pingall6_dual_stack(tmp_path: Path) -> None:
         f"h{suffix}d",
         f"s{suffix}",
     )
-    grpc, thrift = _two_free_ports()
+    grpc = _free_port()
     topo = Topology()
     topo.add_host(h1, ip="10.0.0.1/24", ip6="fd00::1/64", mac="00:00:00:00:00:01")
     topo.add_host(h2, ip="10.0.0.2/24", ip6="fd00::2/64", mac="00:00:00:00:00:02")
     topo.add_host(h3, ip="10.0.0.3/24", ip6="fd00::3/64", mac="00:00:00:00:00:03")
     # h4 is v4-only — should NOT appear in pingall6's eligible set.
     topo.add_host(h4, ip="10.0.1.1/24", mac="00:00:00:00:00:04")
-    topo.add_switch(s1, p4_src=_TWO_PORT_SWAP, grpc_port=grpc, thrift_port=thrift)
+    topo.add_switch(s1, p4_src=_TWO_PORT_SWAP, grpc_port=grpc)
     topo.add_link(h1, s1, port_b=1)
     topo.add_link(h2, s1, port_b=2)
     topo.add_link(h3, s1, port_b=3)

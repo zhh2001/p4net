@@ -38,14 +38,12 @@ def _topology(layout: str) -> tuple[Topology, str, str]:
     if layout == "direct":
         topo.add_link(first, second)
     else:
-        with socket.socket() as grpc, socket.socket() as thrift:
+        with socket.socket() as grpc:
             grpc.bind(("127.0.0.1", 0))
-            thrift.bind(("127.0.0.1", 0))
             topo.add_switch(
                 switch,
                 _SOURCE,
                 grpc_port=grpc.getsockname()[1],
-                thrift_port=thrift.getsockname()[1],
             )
         topo.add_link(first, switch, port_b=1)
         topo.add_link(switch, second, port_a=2)

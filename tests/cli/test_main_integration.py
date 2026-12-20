@@ -40,9 +40,6 @@ def cli_topology(tmp_path: Path) -> tuple[Path, Path, str, str, str]:
     suffix = uuid.uuid4().hex[:6]
     h1, h2, switch = f"h{suffix}a", f"h{suffix}b", f"s{suffix}"
     grpc_port = _free_port()
-    thrift_port = _free_port()
-    while thrift_port == grpc_port:
-        thrift_port = _free_port()
     marker = tmp_path / "connected"
     topology = tmp_path / "topology.py"
     topology.write_text(
@@ -63,7 +60,7 @@ def cli_topology(tmp_path: Path) -> tuple[Path, Path, str, str, str]:
         f"topology.add_host({h1!r}, ip=HostConfig(1).ip, ip6='fd00:249::1/64')\n"
         f"topology.add_host({h2!r}, ip=HostConfig(2).ip, ip6='fd00:249::2/64')\n"
         f"topology.add_switch({switch!r}, p4_src=Path({str(_PORT_SWAP)!r}),\n"
-        f"                    grpc_port={grpc_port}, thrift_port={thrift_port})\n"
+        f"                    grpc_port={grpc_port})\n"
         f"topology.add_link({h1!r}, {switch!r}, port_b=1)\n"
         f"topology.add_link({h2!r}, {switch!r}, port_b=2)\n"
         "def setup(net):\n"

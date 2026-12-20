@@ -34,14 +34,12 @@ def network(tmp_path: Path) -> Iterator[Network]:
     topo = Topology()
     topo.add_host(h1, ip="10.248.0.1/24")
     topo.add_host(h2, ip="10.248.0.2/24")
-    with socket.socket() as grpc, socket.socket() as thrift:
+    with socket.socket() as grpc:
         grpc.bind(("127.0.0.1", 0))
-        thrift.bind(("127.0.0.1", 0))
         topo.add_switch(
             switch,
             _SOURCE,
             grpc_port=grpc.getsockname()[1],
-            thrift_port=thrift.getsockname()[1],
         )
     topo.add_link(h1, switch, port_b=1)
     topo.add_link(h2, switch, port_b=2)
